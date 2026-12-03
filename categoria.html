@@ -1,0 +1,106 @@
+<!doctype html>
+<!--
+  PRISMA — Página de categoria (categoria.html)
+  Uma única página serve as 4 categorias de Destaques. A categoria vem
+  da URL: categoria.html?c=utilidades | organizacao | decoracao | setup
+  Arquivos ligados:
+    css/style.css     — visual (o mesmo da página inicial)
+    js/categoria.js   — dados dos modelos; preenche os elementos com id abaixo
+    js/main.js        — cabeçalho ao rolar, ano no rodapé, animação de entrada
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRISMA — Modelos</title> <!-- trocado por js/categoria.js para "PRISMA — <Categoria>" -->
+<link rel="icon" href="assets/simbolo.png">
+
+<!-- Fontes da marca (Google Fonts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Montserrat:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- Estilo no <head>: página já aparece estilizada -->
+<link rel="stylesheet" href="css/style.css">
+
+<!-- Scripts com "defer" rodam na ordem em que aparecem:
+     1º categoria.js cria os cards; 2º main.js liga a animação neles. -->
+<script src="js/categoria.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body>
+
+<!-- CABEÇALHO: igual ao da página inicial, mas os links apontam para index.html.
+     O href do botão "Fale conosco" (id="wa-nav") é definido por js/categoria.js. -->
+<header id="top">
+  <nav class="wrap nav" aria-label="Principal">
+    <a href="index.html" class="logo" aria-label="PRISMA — início"><img src="assets/logo.png" alt="PRISMA"></a>
+    <ul>
+      <li><a href="index.html#categorias">Categorias</a></li>
+      <li><a href="index.html#produtos">Produtos</a></li>
+      <li><a href="index.html#personalize">Personalize</a></li>
+      <li><a href="index.html#contato">Contato</a></li>
+    </ul>
+    <a id="wa-nav" href="#" target="_blank" rel="noopener" class="btn btn-primary">Fale conosco</a>
+  </nav>
+</header>
+
+<main>
+  <!-- TOPO DA CATEGORIA: botão de voltar + nome, título e descrição
+       (cat-tag, cat-titulo e cat-desc são preenchidos por js/categoria.js) -->
+  <section class="cat-hero">
+    <div class="wrap rv">
+      <a href="index.html#produtos" class="voltar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        Voltar para a página inicial
+      </a>
+      <span class="eyebrow" id="cat-tag"></span>
+      <h1 id="cat-titulo"></h1>
+      <p id="cat-desc"></p>
+    </div>
+  </section>
+
+  <!-- MODELOS: grade vazia; js/categoria.js insere um card por modelo,
+       cada um com botão "Pedir pelo WhatsApp" -->
+  <section class="modelos produtos">
+    <div class="wrap">
+      <div class="grid-prod" id="modelos"></div>
+    </div>
+  </section>
+
+  <!-- CONTATO: WhatsApp (href em js/categoria.js) e volta ao início -->
+  <section class="cta-final">
+    <div class="wrap rv">
+      <span class="eyebrow">Não achou o que procurava?</span>
+      <h2>A gente <span class="grad">cria sob medida.</span></h2>
+      <div class="spectrum-line" aria-hidden="true"></div>
+      <p>Fale com a gente pelo WhatsApp: tiramos dúvidas, passamos orçamento e adaptamos qualquer modelo para você.</p>
+      <div class="ctas">
+        <a id="wa-cta" href="#" target="_blank" rel="noopener" class="btn btn-primary">Chamar no WhatsApp</a>
+        <a href="index.html" class="btn btn-ghost">Voltar ao início</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- RODAPÉ: igual ao da página inicial (ano preenchido por js/main.js) -->
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <img src="assets/logo.png" alt="PRISMA">
+        <div class="slogan">Tecnologia que ganha forma.</div>
+      </div>
+      <ul>
+        <li><a href="index.html#categorias">Categorias</a></li>
+        <li><a href="index.html#produtos">Produtos</a></li>
+        <li><a href="index.html#personalize">Personalize</a></li>
+        <li><a href="index.html#contato">Contato</a></li>
+      </ul>
+    </div>
+    <p class="copy">© <span id="ano"></span> PRISMA. Todos os direitos reservados.</p>
+  </div>
+</footer>
+
+</body>
+</html>
