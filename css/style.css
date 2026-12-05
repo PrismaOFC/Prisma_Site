@@ -23,6 +23,7 @@
 /* ---------- 1. VARIÁVEIS --------------------------------------------- */
 /* Paleta da marca. Troque aqui para mudar a cor no site inteiro. */
 :root{
+  color-scheme:dark;  /* impede modo escuro automático de recolorir a página */
   --preto:#08090D; --branco:#F2F2F2; --azul:#00CFFF; --violeta:#873BFF; --vermelho:#FF315B;
   --muted:#9a9cab;                    /* texto secundário (cinza) */
   --line:rgba(242,242,242,.09);       /* bordas e divisórias sutis */
@@ -45,7 +46,7 @@ h1,h2,h3,.orb{font-family:Orbitron,sans-serif;letter-spacing:.02em}  /* fonte de
 /* ---------- 3. UTILITÁRIOS ------------------------------------------- */
 .wrap{width:min(1180px,92vw);margin-inline:auto}  /* container central com largura máxima */
 /* Texto com gradiente azul > violeta > vermelho (ex.: "seu dia a dia.") */
-.grad{background:linear-gradient(90deg,var(--azul),var(--violeta) 55%,var(--vermelho));-webkit-background-clip:text;background-clip:text;color:transparent}
+.grad{background:linear-gradient(90deg,var(--azul),var(--violeta) 55%,var(--vermelho));-webkit-background-clip:text;background-clip:text;color:var(--azul);-webkit-text-fill-color:transparent}
 /* Pequeno texto em caixa alta acima dos títulos */
 .eyebrow{font-family:Montserrat,sans-serif;font-size:.78rem;letter-spacing:.42em;text-transform:uppercase;color:var(--muted)}
 
