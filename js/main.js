@@ -23,3 +23,32 @@ const io = new IntersectionObserver(entradas => entradas.forEach(e => {
   }
 }), {threshold: .12});
 document.querySelectorAll('.rv').forEach(el => io.observe(el));
+
+// Menu hambúrguer (tablet/celular): abre/fecha o painel de links.
+const menuBtn = document.querySelector('.menu-btn');
+const menu = document.getElementById('menu');
+const cta = document.querySelector('.nav > .btn');
+if (menuBtn && menu) {
+  // Copia o botão de WhatsApp para dentro do menu (usado só no celular).
+  if (cta) {
+    const li = document.createElement('li');
+    li.className = 'nav-cta';
+    li.innerHTML = `<a class="btn btn-primary" target="_blank" rel="noopener" href="${cta.getAttribute('href')}">${cta.textContent}</a>`;
+    menu.appendChild(li);
+    new MutationObserver(() => li.firstChild.href = cta.href).observe(cta, {attributes: true, attributeFilter: ['href']});
+  }
+  const fechar = () => {
+    menu.classList.remove('open');
+    header.classList.remove('menu-open');
+    menuBtn.setAttribute('aria-expanded', 'false');
+  };
+  menuBtn.addEventListener('click', () => {
+    const abrir = !menu.classList.contains('open');
+    menu.classList.toggle('open', abrir);
+    header.classList.toggle('menu-open', abrir);
+    menuBtn.setAttribute('aria-expanded', abrir);
+  });
+  menu.addEventListener('click', e => { if (e.target.closest('a')) fechar(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+  matchMedia('(min-width:981px)').addEventListener('change', fechar);
+}
