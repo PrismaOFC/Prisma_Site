@@ -27,7 +27,7 @@ document.querySelectorAll('.rv').forEach(el => io.observe(el));
 // Menu hambúrguer (tablet/celular): abre/fecha o painel de links.
 const menuBtn = document.querySelector('.menu-btn');
 const menu = document.getElementById('menu');
-const cta = document.querySelector('.nav > .btn');
+const cta = document.querySelector('.nav-acoes > .btn');
 if (menuBtn && menu) {
   // Copia o botão de WhatsApp para dentro do menu (usado só no celular).
   if (cta) {
