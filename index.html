@@ -28,6 +28,11 @@
 <link rel="stylesheet" href="css/style.css">
 
 <!-- Script com "defer": baixa em paralelo e só roda depois que o HTML foi lido -->
+<script src="js/vendor/supabase.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/supabase.js" defer></script>
+<script src="js/toast.js" defer></script>
+<script src="js/auth.js" defer></script>
 <script src="js/main.js" defer></script>
 </head>
 <body>
@@ -42,7 +47,10 @@
       <li><a href="#personalize">Personalize</a></li>
       <li><a href="#contato">Contato</a></li>
     </ul>
-    <a href="https://wa.me/5511967429055?text=Ol%C3%A1%2C%20PRISMA!%20Vim%20pelo%20site%20e%20gostaria%20de%20falar%20com%20voc%C3%AAs." target="_blank" rel="noopener" class="btn btn-primary">Fale conosco</a>
+    <div class="nav-acoes">
+      <div class="conta" id="conta"><a href="login.html" class="conta-entrar"><span>Entrar</span></a></div>
+      <a href="https://wa.me/5511967429055?text=Ol%C3%A1%2C%20PRISMA!%20Vim%20pelo%20site%20e%20gostaria%20de%20falar%20com%20voc%C3%AAs." target="_blank" rel="noopener" class="btn btn-primary">Fale conosco</a>
+    </div>
     <button type="button" class="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
   </nav>
 </header>

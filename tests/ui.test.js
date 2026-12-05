@@ -1,0 +1,199 @@
+// Testes de navegador do login (rodar: node tests/ui.test.js [filtro]).
+// Sobe um servidor local e simula o Supabase com page.route — não cria contas reais.
+const { chromium } = require('playwright');
+const { spawn } = require('child_process');
+const path = require('path');
+
+const PORTA = 8765, BASE = `http://127.0.0.1:${PORTA}`;
+const SB = 'https://tulvfysmknfffsivxhty.supabase.co';
+const CHAVE_SESSAO = 'sb-tulvfysmknfffsivxhty-auth-token';
+const TELAS = { celular: { width: 390, height: 844 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1400, height: 900 } };
+const testes = [];
+const teste = (nome, fn) => testes.push({ nome, fn });
+const confere = (cond, msg) => { if (!cond) throw new Error(msg); };
+
+// Sessão falsa (não expira) para simular alguém logado
+function sessaoFalsa() {
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u1', role: 'authenticated', exp })}.c2lnbmF0dXJlLWZhbHNh`;
+  return JSON.stringify({ access_token: jwt, refresh_token: 'r', expires_at: exp, expires_in: 3600, token_type: 'bearer',
+    user: { id: 'u1', email: 'ana@x.com', aud: 'authenticated', role: 'authenticated' } });
+}
+
+async function novaPagina(browser, tela, { sessao, perfil, rotas = {} } = {}) {
+  const ctx = await browser.newContext({ viewport: TELAS[tela] });
+  ctx.setDefaultTimeout(5000);
+  const page = await ctx.newPage();
+  page.erros = [];
+  page.on('pageerror', e => page.erros.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') page.erros.push(m.text()); });
+  page.chamadas = [];
+  await page.route(`${SB}/**`, async route => {
+    const url = route.request().url();
+    page.chamadas.push(url);
+    for (const [trecho, resp] of Object.entries(rotas)) {
+      if (url.includes(trecho)) return route.fulfill(typeof resp === 'function' ? await resp(route) : resp);
+    }
+    if (url.includes('/rpc/meu_perfil')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(perfil ? [perfil] : []) });
+    if (url.includes('/auth/v1/logout')) return route.fulfill({ status: 204, body: '' });
+    return route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"no"}' });
+  });
+  if (sessao) await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [CHAVE_SESSAO, sessao]);
+  return page;
+}
+
+// ---------- Task 4: toast e cabeçalho ----------
+teste('toast mostra HTML como texto', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/index.html`);
+  await p.waitForFunction(() => window.toast);
+  await p.evaluate(() => window.toast('<img src=x onerror="window.__xss=1">', 'erro'));
+  const t = p.locator('.toast').first();
+  await t.waitFor();
+  confere((await t.textContent()).includes('<img'), 'texto do toast');
+  confere(await p.locator('.toast img').count() === 0, 'criou <img>');
+  confere(!(await p.evaluate(() => window.__xss)), 'executou script');
+  confere(await p.locator('[aria-live]').count() > 0, 'sem aria-live');
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`deslogado mostra Entrar (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    await p.goto(`${BASE}/index.html`);
+    const entrar = p.locator('.conta-entrar');
+    await entrar.waitFor({ state: 'visible' });
+    confere((await entrar.getAttribute('href')).endsWith('login.html'), 'link do Entrar');
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+
+  teste(`logado mostra avatar e menu (${tela})`, async b => {
+    const p = await novaPagina(b, tela, { sessao: sessaoFalsa(), perfil: { usuario: 'ana.silva', nome: 'Ana Silva' } });
+    await p.goto(`${BASE}/categoria.html?c=setup`);
+    const av = p.locator('.conta-avatar');
+    await av.waitFor({ state: 'visible' });
+    confere((await av.textContent()).trim() === 'AS', 'iniciais: ' + await av.textContent());
+    await av.click();
+    const m = p.locator('.conta-menu');
+    await m.waitFor({ state: 'visible' });
+    confere((await m.textContent()).includes('Ana Silva'), 'nome no menu');
+    confere((await m.textContent()).includes('@ana.silva'), 'usuário no menu');
+    await p.locator('.conta-sair').click();
+    await p.locator('.conta-entrar').waitFor({ state: 'visible' });
+    confere(await p.evaluate(k => localStorage.getItem(k), CHAVE_SESSAO) === null, 'sessão não apagada');
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+}
+
+teste('sessão inválida mostra Entrar sem erro', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: '{lixo' });
+  await p.goto(`${BASE}/index.html`);
+  await p.locator('.conta-entrar').waitFor({ state: 'visible' });
+  await p.waitForTimeout(500);
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+
+// ---------- Task 5: página de login ----------
+const json = (status, corpo, atraso = 0) => async () => { if (atraso) await new Promise(r => setTimeout(r, atraso)); return { status, contentType: 'application/json', body: JSON.stringify(corpo) }; };
+const disp = (u, e) => json(200, [{ usuario_livre: u, email_livre: e }]);
+async function preencherCadastro(p, { nome = 'Ana Silva', usuario = 'ana.silva', email = 'ana@x.com', senha = 'Senha!123' } = {}) {
+  await p.goto(`${BASE}/login.html#criar`);
+  await p.fill('#cad-nome', nome); await p.fill('#cad-usuario', usuario);
+  await p.fill('#cad-email', email); await p.fill('#cad-senha', senha);
+}
+const textoToasts = p => p.locator('.toast').allTextContents().then(t => t.join(' | '));
+
+teste('cadastro: usuário repetido mostra toast', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(false, true) } });
+  await preencherCadastro(p); await p.click('#form-cadastro button[type=submit]');
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Esse nome de usuário já está em uso.'), await textoToasts(p));
+  confere(!p.chamadas.some(u => u.includes('/signup')), 'chamou signup');
+});
+
+teste('cadastro: e-mail repetido mostra toast', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, false) } });
+  await preencherCadastro(p); await p.click('#form-cadastro button[type=submit]');
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Já existe uma conta com esse e-mail.'), await textoToasts(p));
+});
+
+teste('cadastro: usuário inválido e senha curta mostram erro no campo', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await preencherCadastro(p, { usuario: 'a b', senha: '123' });
+  await p.click('#form-cadastro button[type=submit]');
+  confere(await p.locator('#cad-usuario').getAttribute('aria-invalid') === 'true', 'usuario aria-invalid');
+  confere(await p.locator('#cad-senha').getAttribute('aria-invalid') === 'true', 'senha aria-invalid');
+  confere((await p.locator('#erro-cad-senha').textContent()).includes('8'), 'mensagem senha');
+  confere(!p.chamadas.some(u => u.includes('disponibilidade')), 'chamou o servidor');
+});
+
+teste('cadastro: duplo clique envia uma vez e mostra "Confira seu e-mail"', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: {
+    '/rpc/disponibilidade': disp(true, true),
+    '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }, 400) } });
+  await preencherCadastro(p);
+  await p.locator('#form-cadastro button[type=submit]').dblclick();
+  await p.locator('#painel-confira').waitFor({ state: 'visible' });
+  confere(p.chamadas.filter(u => u.includes('/auth/v1/signup')).length === 1, 'signup repetido');
+  confere((await p.locator('#painel-confira').textContent()).includes('ana@x.com'), 'e-mail no painel');
+});
+
+teste('entrar: erro mostra toast genérico', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/functions/v1/entrar': json(401, { erro: 'Usuário/e-mail ou senha incorretos.' }) } });
+  await p.goto(`${BASE}/login.html`);
+  await p.fill('#ent-id', 'ana.silva'); await p.fill('#ent-senha', 'errada123');
+  await p.click('#form-entrar button[type=submit]');
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Usuário/e-mail ou senha incorretos.'), await textoToasts(p));
+});
+
+teste('entrar: sucesso guarda sessão e volta ao site', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const p = await novaPagina(b, 'desktop', { perfil: { usuario: 'ana.silva', nome: 'Ana Silva' }, rotas: {
+    '/functions/v1/entrar': json(200, { access_token: s.access_token, refresh_token: 'r' }),
+    '/auth/v1/user': json(200, s.user) } });
+  await p.goto(`${BASE}/login.html`);
+  await p.fill('#ent-id', 'Ana.Silva'); await p.fill('#ent-senha', 'Senha!123');
+  await p.click('#form-entrar button[type=submit]');
+  await p.waitForURL(/index\.html/);
+  await p.locator('.conta-avatar').waitFor({ state: 'visible' });
+});
+
+teste('esqueci a senha: resposta neutra', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/recover': json(200, {}) } });
+  await p.goto(`${BASE}/login.html`);
+  await p.click('#link-esqueci');
+  await p.fill('#esq-email', 'ana@x.com'); await p.click('#form-esqueci button[type=submit]');
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Se existir uma conta'), await textoToasts(p));
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`login sem rolagem lateral (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    for (const h of ['', '#criar']) {
+      await p.goto(`${BASE}/login.html${h}`); await p.waitForTimeout(300);
+      confere(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'rolagem lateral ' + h);
+    }
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+}
+
+// ---------- execução ----------
+(async () => {
+  const filtro = process.argv[2] || '';
+  const srv = spawn('python3', ['-m', 'http.server', String(PORTA), '--bind', '127.0.0.1'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 700));
+  const browser = await chromium.launch();
+  let falhas = 0, total = 0;
+  for (const t of testes.filter(t => t.nome.includes(filtro))) {
+    total++;
+    try { await t.fn(browser); console.log('ok    ' + t.nome); }
+    catch (e) { falhas++; console.log('FALHOU ' + t.nome + ' — ' + e.message.split('\n')[0]); }
+  }
+  await browser.close(); srv.kill();
+  console.log(`${total - falhas}/${total} passaram`);
+  process.exit(falhas ? 1 : 0);
+})();
