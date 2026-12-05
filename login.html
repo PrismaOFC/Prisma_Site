@@ -1,0 +1,160 @@
+<!doctype html>
+<!--
+  PRISMA — Entrar / Criar conta (login.html)
+  Painéis (só um visível por vez, controlados por js/login.js):
+    entrar · criar (#criar) · esqueci · nova senha (link de recuperação) · confira seu e-mail
+  Arquivos ligados:
+    css/style.css (seção 16), js/vendor/supabase.js, js/config.js, js/supabase.js,
+    js/toast.js, js/login.js, js/main.js
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<title>PRISMA — Entrar</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/simbolo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Montserrat:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/vendor/supabase.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/supabase.js" defer></script>
+<script src="js/toast.js" defer></script>
+<script src="js/login.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body class="pagina-login">
+
+<header id="top" class="scrolled">
+  <nav class="wrap nav-login" aria-label="Principal">
+    <a href="index.html" class="logo" aria-label="PRISMA — início"><img src="assets/logo.png" alt="PRISMA"></a>
+    <a href="index.html" class="voltar-site">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      Voltar ao site
+    </a>
+  </nav>
+</header>
+
+<main class="login">
+  <div class="login-card">
+
+    <!-- Abas Entrar / Criar conta -->
+    <div class="login-abas" role="tablist" aria-label="Acesso à conta">
+      <button type="button" role="tab" id="aba-entrar" aria-controls="painel-entrar" aria-selected="true">Entrar</button>
+      <button type="button" role="tab" id="aba-criar" aria-controls="painel-criar" aria-selected="false" tabindex="-1">Criar conta</button>
+    </div>
+
+    <!-- ENTRAR -->
+    <section class="painel" id="painel-entrar" role="tabpanel" aria-labelledby="aba-entrar">
+      <h1>Bem-vindo de volta</h1>
+      <p class="login-sub">Entre com seu nome de usuário ou e-mail.</p>
+      <form id="form-entrar" novalidate>
+        <div class="campo">
+          <label for="ent-id">Usuário ou e-mail</label>
+          <input id="ent-id" name="identificador" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required aria-describedby="erro-ent-id">
+          <p class="campo-erro" id="erro-ent-id"></p>
+        </div>
+        <div class="campo">
+          <label for="ent-senha">Senha</label>
+          <div class="senha">
+            <input id="ent-senha" name="senha" type="password" autocomplete="current-password" maxlength="128" required aria-describedby="erro-ent-senha">
+            <button type="button" class="ver-senha" aria-label="Mostrar senha" aria-pressed="false"></button>
+          </div>
+          <p class="campo-erro" id="erro-ent-senha"></p>
+        </div>
+        <button type="button" class="link-acao" id="link-esqueci">Esqueci minha senha</button>
+        <button type="submit" class="btn btn-primary btn-largo">Entrar</button>
+      </form>
+    </section>
+
+    <!-- CRIAR CONTA -->
+    <section class="painel" id="painel-criar" role="tabpanel" aria-labelledby="aba-criar" hidden>
+      <h1>Crie sua conta</h1>
+      <p class="login-sub">Leva menos de um minuto. Vamos confirmar seu e-mail.</p>
+      <form id="form-cadastro" novalidate>
+        <div class="campo">
+          <label for="cad-nome">Nome</label>
+          <input id="cad-nome" name="nome" autocomplete="name" maxlength="80" required aria-describedby="erro-cad-nome">
+          <p class="campo-erro" id="erro-cad-nome"></p>
+        </div>
+        <div class="campo">
+          <label for="cad-usuario">Nome de usuário</label>
+          <div class="com-prefixo"><span aria-hidden="true">@</span>
+            <input id="cad-usuario" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required aria-describedby="dica-cad-usuario erro-cad-usuario">
+          </div>
+          <p class="campo-dica" id="dica-cad-usuario">3 a 20 caracteres: letras minúsculas, números, ponto ou _</p>
+          <p class="campo-erro" id="erro-cad-usuario"></p>
+        </div>
+        <div class="campo">
+          <label for="cad-email">E-mail</label>
+          <input id="cad-email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required aria-describedby="erro-cad-email">
+          <p class="campo-erro" id="erro-cad-email"></p>
+        </div>
+        <div class="campo">
+          <label for="cad-senha">Senha</label>
+          <div class="senha">
+            <input id="cad-senha" name="senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="forca-cad-senha erro-cad-senha">
+            <button type="button" class="ver-senha" aria-label="Mostrar senha" aria-pressed="false"></button>
+          </div>
+          <div class="forca" id="forca-cad-senha" aria-live="polite"><span></span><small>Mínimo de 8 caracteres</small></div>
+          <p class="campo-erro" id="erro-cad-senha"></p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-largo">Criar conta</button>
+      </form>
+    </section>
+
+    <!-- ESQUECI A SENHA -->
+    <section class="painel" id="painel-esqueci" hidden>
+      <h1>Recuperar senha</h1>
+      <p class="login-sub">Informe o e-mail da sua conta e enviaremos um link para criar uma nova senha.</p>
+      <form id="form-esqueci" novalidate>
+        <div class="campo">
+          <label for="esq-email">E-mail</label>
+          <input id="esq-email" type="email" autocomplete="email" autocapitalize="none" maxlength="254" required aria-describedby="erro-esq-email">
+          <p class="campo-erro" id="erro-esq-email"></p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-largo">Enviar link</button>
+        <button type="button" class="link-acao centro" data-ir="entrar">Voltar para entrar</button>
+      </form>
+    </section>
+
+    <!-- NOVA SENHA (aberto pelo link do e-mail de recuperação) -->
+    <section class="painel" id="painel-nova" hidden>
+      <h1>Nova senha</h1>
+      <p class="login-sub">Escolha uma nova senha para sua conta.</p>
+      <form id="form-nova" novalidate>
+        <div class="campo">
+          <label for="nova-senha">Nova senha</label>
+          <div class="senha">
+            <input id="nova-senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="erro-nova-senha">
+            <button type="button" class="ver-senha" aria-label="Mostrar senha" aria-pressed="false"></button>
+          </div>
+          <p class="campo-erro" id="erro-nova-senha"></p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-largo">Salvar nova senha</button>
+      </form>
+    </section>
+
+    <!-- CONFIRA SEU E-MAIL (depois de criar conta) -->
+    <section class="painel painel-confira" id="painel-confira" hidden>
+      <div class="confira-icone" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+      </div>
+      <h1>Confira seu e-mail</h1>
+      <p class="login-sub">Enviamos um link de confirmação para <strong id="confira-email"></strong>. Clique nele para ativar sua conta e depois entre normalmente.</p>
+      <p class="campo-dica">Não chegou? Veja a caixa de spam ou lixo eletrônico.</p>
+      <button type="button" class="btn btn-ghost btn-largo" data-ir="entrar">Voltar para entrar</button>
+    </section>
+
+  </div>
+</main>
+
+<footer class="footer-login">
+  <p class="copy">© <span id="ano"></span> PRISMA. Todos os direitos reservados.</p>
+</footer>
+</body>
+</html>

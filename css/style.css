@@ -303,3 +303,63 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
   .conta-entrar{padding:.6rem;border:1px solid var(--line);border-radius:12px;opacity:1}
   .conta-avatar{width:40px;height:40px}
 }
+
+
+/* ---------- 16. PÁGINA DE LOGIN (login.html / js/login.js) ----------- */
+.pagina-login{min-height:100vh;display:flex;flex-direction:column;
+  background:radial-gradient(circle at 15% 10%,rgba(0,207,255,.12),transparent 45%),radial-gradient(circle at 90% 85%,rgba(135,59,255,.16),transparent 50%),var(--preto)}
+.nav-login{display:flex;align-items:center;justify-content:space-between;height:76px}
+.nav-login .logo img{height:40px}
+.voltar-site{display:inline-flex;align-items:center;gap:.5rem;font-family:Montserrat,sans-serif;font-weight:600;font-size:.9rem;color:var(--muted);transition:color .2s}
+.voltar-site:hover{color:var(--branco)}
+.login{flex:1;display:grid;place-items:center;padding:110px 16px 40px}
+.login-card{width:min(440px,100%);padding:2.2rem;border-radius:24px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01)),var(--card);box-shadow:0 30px 80px rgba(0,0,0,.45);position:relative}
+.login-card::before{content:"";position:absolute;left:12%;right:12%;top:-1px;height:2px;border-radius:2px;background:var(--espectro);background-size:200% 100%;animation:shift 6s linear infinite;opacity:.9}
+.login-abas{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-bottom:1.8rem}
+.login-abas[hidden]{display:none}
+.login-abas button{padding:.65rem;border:0;border-radius:999px;background:none;color:var(--muted);font:600 .9rem Montserrat,sans-serif;cursor:pointer;transition:background .2s,color .2s}
+.login-abas button[aria-selected=true]{background:linear-gradient(90deg,var(--azul),var(--violeta));color:#fff}
+.login .painel{padding:0}   /* anula o espaçamento geral de <section> */
+.painel h1{font-size:1.45rem;font-weight:700;line-height:1.2}
+.login-sub{color:var(--muted);font-family:Montserrat,sans-serif;font-size:.92rem;margin:.5rem 0 1.6rem}
+.login-sub strong{color:var(--branco);overflow-wrap:anywhere}
+.campo{margin-bottom:1.1rem}
+.campo label{display:block;font:600 .85rem Montserrat,sans-serif;margin-bottom:.45rem}
+.campo input{width:100%;padding:.85rem 1rem;border-radius:12px;border:1px solid rgba(242,242,242,.14);background:rgba(8,9,13,.6);
+  color:var(--branco);font:400 1rem Inter,sans-serif;transition:border-color .2s,box-shadow .2s}
+.campo input:focus{outline:none;border-color:var(--azul);box-shadow:0 0 0 3px rgba(0,207,255,.18)}
+.campo input[aria-invalid=true]{border-color:var(--vermelho);box-shadow:0 0 0 3px rgba(255,49,91,.15)}
+.campo-erro{color:#ff6b88;font-size:.8rem;margin-top:.35rem;min-height:0}
+.campo-erro:empty{display:none}
+.campo-dica{color:var(--muted);font-size:.78rem;margin-top:.35rem}
+.senha,.com-prefixo{position:relative}
+.senha input{padding-right:3rem}
+.ver-senha{position:absolute;right:6px;top:50%;translate:0 -50%;width:38px;height:38px;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--muted);cursor:pointer}
+.ver-senha:hover{color:var(--branco)}
+.com-prefixo span{position:absolute;left:1rem;top:50%;translate:0 -50%;color:var(--muted);pointer-events:none}
+.com-prefixo input{padding-left:2.1rem}
+.forca{display:flex;align-items:center;gap:.6rem;margin-top:.45rem}
+.forca span{flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}
+.forca span::after{content:"";position:absolute;inset:0 auto 0 0;width:0;border-radius:4px;transition:width .3s,background .3s}
+.forca[data-nivel=fraca] span::after{width:33%;background:var(--vermelho)}
+.forca[data-nivel=media] span::after{width:66%;background:#FFB400}
+.forca[data-nivel=forte] span::after{width:100%;background:#2ee86a}
+.forca small{color:var(--muted);font-size:.75rem;white-space:nowrap}
+.link-acao{display:block;margin:-.2rem 0 1.3rem auto;background:none;border:0;color:var(--azul);font:600 .85rem Montserrat,sans-serif;cursor:pointer;padding:.2rem 0}
+.link-acao:hover{text-decoration:underline}
+.link-acao.centro{margin:1.1rem auto 0}
+.btn-largo{width:100%;justify-content:center;border:0;cursor:pointer}
+.btn-largo:disabled{opacity:.65;cursor:progress;transform:none}
+.painel-confira{text-align:center}
+.confira-icone{width:72px;height:72px;margin:0 auto 1.2rem;border-radius:50%;display:grid;place-items:center;color:var(--azul);
+  background:radial-gradient(circle,rgba(0,207,255,.16),transparent 70%);border:1px solid rgba(0,207,255,.35)}
+.painel-confira .campo-dica{margin-bottom:1.4rem}
+.footer-login{padding:1.5rem 0;text-align:center;color:var(--muted)}
+.footer-login .copy{margin:0}
+@media (max-width:560px){
+  .nav-login{height:64px}
+  .nav-login .logo img{height:32px}
+  .login{padding:88px 12px 24px;place-items:start center}
+  .login-card{padding:1.5rem 1.2rem;border-radius:20px}
+}
