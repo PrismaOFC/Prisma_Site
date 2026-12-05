@@ -57,7 +57,7 @@ const CATEGORIAS = {
 /* ---------- WHATSAPP --------------------------------------------------
    Monta o link do WhatsApp com a mensagem já escrita.
    O número fica só aqui; para trocar, altere "phone=". */
-const wa = txt => 'https://web.whatsapp.com/send?phone=5511967429055&text=' + encodeURIComponent(txt);
+const wa = txt => 'https://wa.me/5511967429055?text=' + encodeURIComponent(txt);
 
 /* ---------- MONTAGEM DA PÁGINA ----------------------------------------
    Pega ?c= da URL. Só aceita chaves que existem em CATEGORIAS;
