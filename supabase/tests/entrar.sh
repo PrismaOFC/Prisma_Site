@@ -21,6 +21,13 @@ espera "usuário (maiúsc.) → 200" '{"identificador":" Teste_OK ","senha":"Sen
 espera "e-mail → 200"            '{"identificador":"teste_ok@prisma.test","senha":"Senha!123"}' 200 "access_token"
 for i in 1 2 3 4 5; do chama '{"identificador":"teste_bloq","senha":"errada"}' >/dev/null; done
 espera "6ª tentativa → 429"      '{"identificador":"teste_bloq","senha":"Senha!123"}' 429 "Muitas tentativas"
+# usuário e e-mail da mesma conta dividem o contador (3 + 2 falhas → 6ª bloqueia)
+for i in 1 2 3; do chama '{"identificador":"teste_mix","senha":"errada"}' >/dev/null; done
+for i in 1 2; do chama '{"identificador":"teste_mix@prisma.test","senha":"errada"}' >/dev/null; done
+espera "contador compartilhado → 429" '{"identificador":"TESTE_MIX@prisma.test","senha":"Senha!123"}' 429 "Muitas tentativas"
+# tentativas em paralelo não furam o limite
+for i in $(seq 1 8); do curl -s -o /dev/null -X POST "$URL" -H "apikey: $KEY" -H "Content-Type: application/json" --data '{"identificador":"teste_ok@prisma.test","senha":"errada"}' & done; wait
+espera "paralelo respeita limite → 429" '{"identificador":"teste_ok","senha":"Senha!123"}' 429 "Muitas tentativas"
 s=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "$URL" -H "Origin: https://prismaofc.github.io" -H "Access-Control-Request-Method: POST")
 [[ "$s" == "200" || "$s" == "204" ]] && echo "ok   CORS preflight" || { echo "FALHOU CORS preflight ($s)"; falhas=$((falhas+1)); }
 echo "falhas: $falhas"; exit $falhas
