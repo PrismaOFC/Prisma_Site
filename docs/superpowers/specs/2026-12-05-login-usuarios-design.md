@@ -75,6 +75,11 @@ Limite de tentativas: 5 falhas por identificador em 15 min → bloqueio temporá
 - SQL com papéis simulados: anon não lê `perfis`; usuário A não lê/altera B;
   `meu_perfil()` só devolve o próprio; nome guardado não é legível sem a chave;
   usuário e e-mail repetidos são recusados (também com maiúsculas diferentes).
+- **SQL injection:** todas as funções usam só parâmetros (nada de SQL montado com
+  texto, sem `EXECUTE` dinâmico); o site fala com o banco só pela API do Supabase
+  (parametrizada). Teste: enviar cargas maliciosas (`' OR 1=1 --`, `'; DROP TABLE perfis; --`,
+  `admin'--`, unicode, etc.) em usuário, e-mail, nome e senha, pela API e pelas
+  funções, e conferir que nada vaza, nada é alterado e as tabelas continuam intactas.
 - Advisors de segurança do Supabase sem alertas.
 - Navegador (Playwright): toasts de usuário/e-mail repetido, validações, layout
   em celular/tablet/desktop.
