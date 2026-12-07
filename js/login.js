@@ -61,9 +61,9 @@
     'cad-nome': v => !v.trim() ? 'Informe seu nome.' : v.trim().length > 80 ? 'Use até 80 caracteres.' : '',
     'cad-usuario': v => !v ? 'Escolha um nome de usuário.' : RE_USUARIO.test(v) ? '' : 'Use 3 a 20 caracteres: letras minúsculas, números, ponto ou _.',
     'cad-email': v => RE_EMAIL.test(v.trim()) ? '' : 'Informe um e-mail válido.',
-    'cad-senha': v => v.length >= 8 ? '' : 'A senha precisa ter pelo menos 8 caracteres.',
+    'cad-senha': v => senhaForte(v) ? '' : 'A senha precisa atender a todos os requisitos abaixo.',
     'esq-email': v => RE_EMAIL.test(v.trim()) ? '' : 'Informe um e-mail válido.',
-    'nova-senha': v => v.length >= 8 ? '' : 'A senha precisa ter pelo menos 8 caracteres.',
+    'nova-senha': v => senhaForte(v) ? '' : 'A senha precisa atender a todos os requisitos abaixo.',
   };
   const validar = inp => erro(inp, regras[inp.id] ? regras[inp.id](inp.value) : '');
   const validarForm = form => [...form.querySelectorAll('input')].map(validar).every(Boolean);
@@ -76,14 +76,25 @@
     const v = e.target.value.toLowerCase().replace(/\s+/g, '');
     if (v !== e.target.value) e.target.value = v;
   });
-  // força da senha (indicativo)
-  $('cad-senha').addEventListener('input', e => {
-    const v = e.target.value;
-    const pts = (v.length >= 8) + (v.length >= 12) + /[A-Z]/.test(v) + /[0-9]/.test(v) + /[^A-Za-z0-9]/.test(v);
-    const f = $('forca-cad-senha');
-    f.dataset.nivel = !v ? '' : pts <= 2 ? 'fraca' : pts <= 3 ? 'media' : 'forte';
-    f.querySelector('small').textContent = !v ? 'Mínimo de 8 caracteres' : { fraca: 'Senha fraca', media: 'Senha média', forte: 'Senha forte' }[f.dataset.nivel];
-  });
+  // requisitos da senha: cada um ganha um ✓ (e fica verde) quando atendido
+  const REQUISITOS = {
+    maiuscula: v => /\p{Lu}/u.test(v),
+    minuscula: v => /\p{Ll}/u.test(v),
+    numero: v => /[0-9]/.test(v),
+    especial: v => /[^\p{L}\p{N}]/u.test(v),
+    tamanho: v => v.length >= 8,
+  };
+  function senhaForte(v) { return Object.values(REQUISITOS).every(f => f(v)); }
+  function ligarRequisitos(inputId, listaId) {
+    const lista = $(listaId);
+    const atualizar = () => lista.querySelectorAll('li').forEach(li => {
+      li.dataset.ok = String(REQUISITOS[li.dataset.req]($(inputId).value));
+    });
+    $(inputId).addEventListener('input', atualizar);
+    atualizar();
+  }
+  ligarRequisitos('cad-senha', 'requisitos-senha');
+  ligarRequisitos('nova-senha', 'requisitos-nova');
 
   // envio com trava contra duplo clique
   function aoEnviar(form, rotulo, fn) {

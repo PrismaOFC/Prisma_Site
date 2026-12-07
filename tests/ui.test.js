@@ -125,7 +125,7 @@ teste('cadastro: usuário inválido e senha curta mostram erro no campo', async 
   await p.click('#form-cadastro button[type=submit]');
   confere(await p.locator('#cad-usuario').getAttribute('aria-invalid') === 'true', 'usuario aria-invalid');
   confere(await p.locator('#cad-senha').getAttribute('aria-invalid') === 'true', 'senha aria-invalid');
-  confere((await p.locator('#erro-cad-senha').textContent()).includes('8'), 'mensagem senha');
+  confere((await p.locator('#erro-cad-senha').textContent()).includes('requisitos'), 'mensagem senha');
   confere(!p.chamadas.some(u => u.includes('disponibilidade')), 'chamou o servidor');
 });
 
@@ -243,14 +243,117 @@ teste('excluir: erro do servidor mantém a conta e avisa', async b => {
   confere(await p.locator('.conta-avatar').isVisible(), 'deslogou mesmo com erro');
 });
 
-teste('excluir: Esc fecha a confirmação sem excluir', async b => {
+
+// ---------- Trava da confirmação de exclusão ----------
+teste('excluir: o resto do site fica travado até escolher uma opção', async b => {
   const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL });
   await p.goto(`${BASE}/index.html`);
   await abrirExcluir(p);
-  await p.keyboard.press('Escape');
-  await p.waitForTimeout(300);
-  confere(!(await p.locator('#dialogo-excluir').isVisible()), 'não fechou');
-  confere(!p.chamadas.some(u => u.includes('excluir_minha_conta')), 'chamou exclusão');
+  // Esc não fecha
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  confere(await p.locator('#dialogo-excluir').isVisible(), 'Esc fechou');
+  // clique fora não fecha
+  await p.mouse.click(10, 300); await p.waitForTimeout(300);
+  confere(await p.locator('#dialogo-excluir').isVisible(), 'clique fora fechou');
+  // a página de trás não recebe cliques nem rolagem
+  const recebeu = await p.evaluate(() => { const e = document.elementFromPoint(150, 600); return !!e.closest('dialog'); });
+  confere(recebeu, 'elemento de trás está clicável');
+  confere(await p.evaluate(() => getComputedStyle(document.body).overflow) === 'hidden', 'body ainda rola');
+  const y0 = await p.evaluate(() => scrollY);
+  await p.mouse.wheel(0, 800); await p.waitForTimeout(300);
+  confere(await p.evaluate(() => scrollY) === y0, 'página rolou por trás');
+  // Tab fica preso dentro da tela de confirmação
+  for (let i = 0; i < 6; i++) await p.keyboard.press('Tab');
+  confere(await p.evaluate(() => !!document.activeElement.closest('#dialogo-excluir')), 'foco saiu da confirmação');
+  // Cancelar libera
+  await p.locator('#dialogo-excluir .excluir-cancelar').click();
+  await p.waitForURL(/index\.html/);
+});
+
+teste('excluir: depois de escolher, a rolagem volta', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL,
+    rotas: { '/rpc/excluir_minha_conta': json(204, null) } });
+  await p.goto(`${BASE}/index.html`);
+  await abrirExcluir(p);
+  await p.locator('#dialogo-excluir .excluir-confirmar').click();
+  await p.locator('.conta-entrar').waitFor({ state: 'visible' });
+  confere(await p.evaluate(() => getComputedStyle(document.body).overflow) !== 'hidden', 'rolagem continuou travada');
+});
+
+// ---------- Requisitos da senha ----------
+const REQ = ['maiuscula', 'minuscula', 'numero', 'especial', 'tamanho'];
+const marcado = (p, r) => p.locator(`#requisitos-senha [data-req="${r}"]`).getAttribute('data-ok');
+
+teste('senha: lista de requisitos começa desmarcada', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/login.html#criar`);
+  const itens = await p.locator('#requisitos-senha li').allTextContents();
+  confere(itens.length === 5, 'itens: ' + itens.length);
+  const txt = itens.join(' | ');
+  for (const t of ['letra maiúscula', 'letra minúscula', 'número', 'caractere especial', '8 caracteres'])
+    confere(txt.toLowerCase().includes(t), `falta "${t}" em: ${txt}`);
+  for (const r of REQ) confere(await marcado(p, r) === 'false', 'já marcado: ' + r);
+});
+
+teste('senha: cada requisito ganha confere e fica verde ao ser atendido', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/login.html#criar`);
+  const passos = [['a', ['minuscula']], ['A', ['minuscula', 'maiuscula']], ['A1', ['minuscula', 'maiuscula', 'numero']],
+    ['Aa1!', ['minuscula', 'maiuscula', 'numero', 'especial']], ['Aa1!bbbb', REQ]];
+  for (const [valor, ok] of passos) {
+    await p.fill('#cad-senha', valor === 'a' ? 'a' : valor === 'A' ? 'aA' : valor === 'A1' ? 'aA1' : valor);
+    for (const r of REQ) confere((await marcado(p, r) === 'true') === ok.includes(r), `"${valor}" requisito ${r}`);
+  }
+  // cor verde clara + sinal de confere nos atendidos; cinza nos pendentes
+  await p.fill('#cad-senha', 'Aa1!bbbb');
+  await p.waitForTimeout(900);   // espera a transição de cor
+  const li = p.locator('#requisitos-senha [data-req="tamanho"]');
+  const cor = await li.evaluate(e => getComputedStyle(e).color);
+  const [r, g, b2] = cor.match(/\d+/g).map(Number);
+  confere(g > 180 && g > r && g > b2, 'cor não é verde clara: ' + cor);
+  confere((await li.evaluate(e => getComputedStyle(e.querySelector('.req-icone'), '::before').content || e.querySelector('.req-icone').textContent)).includes('✓'), 'sem confere');
+  await p.fill('#cad-senha', '');
+  await p.waitForTimeout(900);
+  const cor2 = await li.evaluate(e => getComputedStyle(e).color);
+  confere(cor2 !== cor, 'pendente deveria ter outra cor');
+});
+
+teste('senha: especial é o que não é letra nem número (acentos são letras)', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/login.html#criar`);
+  for (const c of ['!', '@', '#', '_', '-', ' ', '€']) {
+    await p.fill('#cad-senha', 'x' + c);
+    confere(await marcado(p, 'especial') === 'true', `"${c}" não contou como especial`);
+  }
+  await p.fill('#cad-senha', 'abc123XYZ');
+  confere(await marcado(p, 'especial') === 'false', 'alfanumérico contou como especial');
+  await p.fill('#cad-senha', 'éÉ');   // letras acentuadas são letras, não caractere especial
+  confere(await marcado(p, 'especial') === 'false', 'acento contou como especial');
+  confere(await marcado(p, 'minuscula') === 'true' && await marcado(p, 'maiuscula') === 'true', 'acento não contou como maiúscula/minúscula');
+});
+
+teste('senha: cadastro só envia com os 5 requisitos', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+    '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) } });
+  for (const fraca of ['senhasemnada', 'Senha1234', 'Senha!abc', 'senha!123', 'SENHA!123', 'Sa1!']) {
+    await preencherCadastro(p, { senha: fraca });
+    await p.click('#form-cadastro button[type=submit]');
+    confere(await p.locator('#cad-senha').getAttribute('aria-invalid') === 'true', `aceitou "${fraca}"`);
+    confere(!p.chamadas.some(u => u.includes('/signup')), `enviou "${fraca}"`);
+  }
+  await preencherCadastro(p, { senha: 'Senha!123' });
+  await p.click('#form-cadastro button[type=submit]');
+  await p.locator('#painel-confira').waitFor({ state: 'visible' });
+});
+
+teste('senha: nova senha (recuperação) exige os mesmos requisitos', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/login.html`);
+  await p.evaluate(() => { document.getElementById('painel-nova').hidden = false; document.getElementById('painel-entrar').hidden = true; });
+  await p.fill('#nova-senha', 'semespecial1A');
+  await p.click('#form-nova button[type=submit]');
+  confere(await p.locator('#nova-senha').getAttribute('aria-invalid') === 'true', 'aceitou senha fraca');
+  confere(!p.chamadas.some(u => u.includes('/auth/v1/user')), 'enviou senha fraca');
 });
 
 // ---------- execução ----------

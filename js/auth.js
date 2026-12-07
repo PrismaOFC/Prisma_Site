@@ -82,12 +82,25 @@
         </div>`;
       document.body.appendChild(d);
       const confirmar = d.querySelector('.excluir-confirmar');
+      // Trava: só os dois botões fecham a tela. Esc e clique fora não fazem nada.
+      const fechar = () => { d.dataset.fechar = '1'; d.close(); document.documentElement.classList.remove('travado'); };
       d.querySelector('.excluir-cancelar').addEventListener('click', () => {
-        d.close();
+        if (d.dataset.excluindo) return;
+        fechar();
         location.assign('index.html');
       });
-      d.addEventListener('click', e => { if (e.target === d && !d.dataset.excluindo) d.close(); }); // clique fora fecha
-      d.addEventListener('cancel', e => { if (d.dataset.excluindo) e.preventDefault(); });      // Esc não fecha durante a exclusão
+      d.addEventListener('keydown', e => {
+        if (e.key === 'Escape') e.preventDefault();
+        if (e.key === 'Tab') {   // o foco circula só entre os botões da confirmação
+          const bs = [...d.querySelectorAll('button:not(:disabled)')];
+          if (!bs.length) return e.preventDefault();
+          const i = bs.indexOf(document.activeElement);
+          const prox = e.shiftKey ? bs[(i <= 0 ? bs.length : i) - 1] : bs[(i + 1) % bs.length];
+          e.preventDefault(); prox.focus();
+        }
+      });
+      d.addEventListener('cancel', e => e.preventDefault());
+      d.addEventListener('close', () => { if (!d.dataset.fechar) d.showModal(); });  // se o navegador fechar sozinho, reabre
       confirmar.addEventListener('click', async () => {
         if (d.dataset.excluindo) return;
         d.dataset.excluindo = '1';
@@ -97,7 +110,7 @@
           const { error } = await window.sb.rpc('excluir_minha_conta');
           if (error) throw error;
           await window.sb.auth.signOut({ scope: 'local' }).catch(() => {});
-          d.close();
+          fechar();
           mostrarEntrar();
           window.toast && window.toast('Sua conta foi excluída. Seus dados foram apagados.', 'sucesso');
         } catch {
@@ -109,6 +122,8 @@
         }
       });
     }
+    delete d.dataset.fechar;
+    document.documentElement.classList.add('travado');   // trava a rolagem da página
     d.showModal();
     d.querySelector('.excluir-cancelar').focus();
   }
