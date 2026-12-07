@@ -41,7 +41,12 @@
     sair.className = 'conta-sair';
     sair.setAttribute('role', 'menuitem');
     sair.textContent = 'Sair';
-    menu.append(ola, user, sair);
+    const excluir = document.createElement('button');
+    excluir.type = 'button';
+    excluir.className = 'conta-excluir';
+    excluir.setAttribute('role', 'menuitem');
+    excluir.textContent = 'Excluir conta';
+    menu.append(ola, user, sair, excluir);
     area.append(botao, menu);
 
     const alternar = abrir => { menu.hidden = !abrir; botao.setAttribute('aria-expanded', String(abrir)); };
@@ -53,6 +58,59 @@
       mostrarEntrar();
       window.toast && window.toast('Você saiu da sua conta.', 'info');
     });
+    excluir.addEventListener('click', () => { alternar(false); confirmarExclusao(); });
+  }
+
+  // Mini tela de confirmação para excluir a conta (criada só quando precisa)
+  function confirmarExclusao() {
+    let d = document.getElementById('dialogo-excluir');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'dialogo-excluir';
+      d.className = 'dialogo';
+      d.setAttribute('aria-labelledby', 'excluir-titulo');
+      d.setAttribute('aria-describedby', 'excluir-texto');
+      d.innerHTML = `
+        <div class="dialogo-icone" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+        </div>
+        <h2 id="excluir-titulo">Excluir sua conta?</h2>
+        <p id="excluir-texto">Todos os seus dados serão apagados permanentemente. Essa ação não pode ser desfeita.</p>
+        <div class="dialogo-acoes">
+          <button type="button" class="btn btn-ghost excluir-cancelar">Cancelar</button>
+          <button type="button" class="btn excluir-confirmar">Excluir conta</button>
+        </div>`;
+      document.body.appendChild(d);
+      const confirmar = d.querySelector('.excluir-confirmar');
+      d.querySelector('.excluir-cancelar').addEventListener('click', () => {
+        d.close();
+        location.assign('index.html');
+      });
+      d.addEventListener('click', e => { if (e.target === d && !d.dataset.excluindo) d.close(); }); // clique fora fecha
+      d.addEventListener('cancel', e => { if (d.dataset.excluindo) e.preventDefault(); });      // Esc não fecha durante a exclusão
+      confirmar.addEventListener('click', async () => {
+        if (d.dataset.excluindo) return;
+        d.dataset.excluindo = '1';
+        confirmar.disabled = true;
+        confirmar.textContent = 'Excluindo…';
+        try {
+          const { error } = await window.sb.rpc('excluir_minha_conta');
+          if (error) throw error;
+          await window.sb.auth.signOut({ scope: 'local' }).catch(() => {});
+          d.close();
+          mostrarEntrar();
+          window.toast && window.toast('Sua conta foi excluída. Seus dados foram apagados.', 'sucesso');
+        } catch {
+          window.toast && window.toast('Não foi possível excluir sua conta agora. Tente de novo.', 'erro');
+        } finally {
+          delete d.dataset.excluindo;
+          confirmar.disabled = false;
+          confirmar.textContent = 'Excluir conta';
+        }
+      });
+    }
+    d.showModal();
+    d.querySelector('.excluir-cancelar').focus();
   }
 
   async function atualizar() {

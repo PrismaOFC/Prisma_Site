@@ -181,6 +181,78 @@ for (const tela of Object.keys(TELAS)) {
   });
 }
 
+
+// ---------- Excluir conta ----------
+async function abrirExcluir(p) {
+  await p.locator('.conta-avatar').click();
+  await p.locator('.conta-excluir').click();
+  await p.locator('#dialogo-excluir').waitFor({ state: 'visible' });
+}
+const PERFIL = { usuario: 'ana.silva', nome: 'Ana Silva' };
+
+teste('excluir: botão fica abaixo de Sair e abre a confirmação', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL });
+  await p.goto(`${BASE}/categoria.html?c=setup`);
+  await p.locator('.conta-avatar').click();
+  const sair = await p.locator('.conta-sair').boundingBox();
+  const exc = await p.locator('.conta-excluir').boundingBox();
+  confere(exc.y > sair.y, 'Excluir não está abaixo de Sair');
+  await p.locator('.conta-excluir').click();
+  const d = p.locator('#dialogo-excluir');
+  await d.waitFor({ state: 'visible' });
+  confere(await d.getAttribute('role') === 'alertdialog' || (await d.evaluate(e => e.tagName)) === 'DIALOG', 'não é diálogo');
+  confere(await p.locator('#dialogo-excluir .excluir-cancelar').textContent() === 'Cancelar', 'botão Cancelar');
+  confere((await p.locator('#dialogo-excluir .excluir-confirmar').textContent()).trim() === 'Excluir conta', 'botão Excluir conta');
+  confere(!p.chamadas.some(u => u.includes('excluir_minha_conta')), 'excluiu sem confirmar');
+});
+
+teste('excluir: Cancelar volta à tela inicial sem excluir', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL });
+  await p.goto(`${BASE}/categoria.html?c=setup`);
+  await abrirExcluir(p);
+  await p.locator('#dialogo-excluir .excluir-cancelar').click();
+  await p.waitForURL(/index\.html/);
+  await p.locator('.conta-avatar').waitFor({ state: 'visible' });
+  confere(!p.chamadas.some(u => u.includes('excluir_minha_conta')), 'chamou exclusão');
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`excluir: confirmar apaga, desloga e avisa (${tela})`, async b => {
+    const p = await novaPagina(b, tela, { sessao: sessaoFalsa(), perfil: PERFIL,
+      rotas: { '/rpc/excluir_minha_conta': json(204, null, 300) } });
+    await p.goto(`${BASE}/index.html`);
+    await abrirExcluir(p);
+    await p.locator('#dialogo-excluir .excluir-confirmar').dblclick();
+    await p.locator('.conta-entrar').waitFor({ state: 'visible' });
+    confere(p.chamadas.filter(u => u.includes('/rpc/excluir_minha_conta')).length === 1, 'exclusão repetida/ausente');
+    confere(await p.evaluate(k => localStorage.getItem(k), CHAVE_SESSAO) === null, 'sessão ficou');
+    confere(!(await p.locator('#dialogo-excluir').isVisible()), 'diálogo ficou aberto');
+    confere((await textoToasts(p)).includes('Sua conta foi excluída'), await textoToasts(p));
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+}
+
+teste('excluir: erro do servidor mantém a conta e avisa', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL,
+    rotas: { '/rpc/excluir_minha_conta': json(500, { message: 'x' }) } });
+  await p.goto(`${BASE}/index.html`);
+  await abrirExcluir(p);
+  await p.locator('#dialogo-excluir .excluir-confirmar').click();
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Não foi possível excluir'), await textoToasts(p));
+  confere(await p.locator('.conta-avatar').isVisible(), 'deslogou mesmo com erro');
+});
+
+teste('excluir: Esc fecha a confirmação sem excluir', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL });
+  await p.goto(`${BASE}/index.html`);
+  await abrirExcluir(p);
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
+  confere(!(await p.locator('#dialogo-excluir').isVisible()), 'não fechou');
+  confere(!p.chamadas.some(u => u.includes('excluir_minha_conta')), 'chamou exclusão');
+});
+
 // ---------- execução ----------
 (async () => {
   const filtro = process.argv[2] || '';

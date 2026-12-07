@@ -363,3 +363,24 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
   .login{padding:88px 12px 24px;place-items:start center}
   .login-card{padding:1.5rem 1.2rem;border-radius:20px}
 }
+
+
+/* ---------- 17. EXCLUIR CONTA (botão no menu + mini tela) — js/auth.js */
+.conta-excluir{width:100%;margin-top:.5rem;padding:.6rem;border-radius:10px;border:0;background:none;color:#ff6b88;font:600 .85rem Montserrat,sans-serif;cursor:pointer;transition:background .2s}
+.conta-excluir:hover{background:rgba(255,49,91,.1)}
+.dialogo{margin:auto;width:min(420px,calc(100vw - 32px));padding:2rem 1.8rem 1.6rem;border-radius:20px;border:1px solid var(--line);
+  background:var(--card);color:var(--branco);text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.dialogo[open]{animation:dialogoEntra .2s ease}
+.dialogo::backdrop{background:rgba(8,9,13,.72);backdrop-filter:blur(4px)}
+.dialogo-icone{width:60px;height:60px;margin:0 auto 1rem;border-radius:50%;display:grid;place-items:center;color:var(--vermelho);
+  background:rgba(255,49,91,.12);border:1px solid rgba(255,49,91,.35)}
+.dialogo h2{font-size:1.25rem;font-weight:700}
+.dialogo p{color:var(--muted);font-family:Montserrat,sans-serif;font-size:.92rem;margin:.6rem 0 1.6rem}
+.dialogo-acoes{display:flex;gap:.8rem}
+.dialogo-acoes .btn{flex:1;justify-content:center;cursor:pointer;font-size:.9rem;padding:.8rem 1rem;color:var(--branco);background:none}
+.dialogo-acoes .btn-ghost{border:1px solid rgba(242,242,242,.22)}
+.excluir-confirmar{background:var(--vermelho)!important;border:0;color:#fff}
+.excluir-confirmar:hover{box-shadow:0 8px 24px rgba(255,49,91,.35);transform:translateY(-1px)}
+.excluir-confirmar:disabled{opacity:.7;cursor:progress;transform:none}
+@keyframes dialogoEntra{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@media (max-width:560px){ .dialogo-acoes{flex-direction:column-reverse} }

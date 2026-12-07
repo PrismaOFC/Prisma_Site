@@ -42,8 +42,7 @@ const confere = (c, m) => { if (!c) throw new Error(m); };
     await p.goto(`${BASE}/login.html`);
     await p.fill('#ent-id', 'teste_ok'); await p.fill('#ent-senha', 'senhaErrada1');
     await p.click('#form-entrar button[type=submit]');
-    await p.locator('.toast').first().waitFor();
-    confere((await toasts()).includes('Usuário/e-mail ou senha incorretos.'), await toasts());
+    await p.locator('.toast', { hasText: 'Usuário/e-mail ou senha incorretos.' }).waitFor();
   });
 
   await passo('conta não confirmada não entra (real)', async () => {
@@ -76,6 +75,28 @@ const confere = (c, m) => { if (!c) throw new Error(m); };
     await p.click('#form-entrar button[type=submit]');
     await p.waitForURL(/index\.html/);
     await p.locator('.conta-avatar').waitFor({ state: 'visible' });
+  });
+
+
+  await passo('excluir conta pela tela apaga e libera e-mail e usuário (real)', async () => {
+    await p.goto(`${BASE}/index.html`);
+    await p.evaluate(() => localStorage.clear());   // começa deslogado
+    await p.goto(`${BASE}/login.html`);
+    await p.fill('#ent-id', 'teste_bloq'); await p.fill('#ent-senha', 'Senha!123');
+    await p.click('#form-entrar button[type=submit]');
+    await p.waitForURL(/index\.html/);
+    await p.locator('.conta-avatar').click();
+    await p.locator('.conta-excluir').click();
+    await p.locator('#dialogo-excluir .excluir-confirmar').click();
+    await p.locator('.toast', { hasText: 'Sua conta foi excluída' }).waitFor();
+    await p.locator('.conta-entrar').waitFor({ state: 'visible' });
+    const r = await p.evaluate(async () => (await window.sb.rpc('disponibilidade', { p_usuario: 'teste_bloq', p_email: 'teste_bloq@prisma.test' })).data[0]);
+    confere(r.usuario_livre && r.email_livre, 'não liberou: ' + JSON.stringify(r));
+    // a conta excluída não entra mais
+    await p.goto(`${BASE}/login.html`);
+    await p.fill('#ent-id', 'teste_bloq@prisma.test'); await p.fill('#ent-senha', 'Senha!123');
+    await p.click('#form-entrar button[type=submit]');
+    await p.locator('.toast', { hasText: 'Usuário/e-mail ou senha incorretos.' }).waitFor();
   });
 
   confere(true); if (erros.length) { console.log('erros de página: ' + erros.join(' | ')); falhas++; }
