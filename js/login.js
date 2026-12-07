@@ -4,12 +4,13 @@
   const sb = window.sb;
   const hashInicial = location.hash;               // lido antes do Supabase limpar a URL
   const base = location.href.split(/[?#]/)[0];     // .../login.html
+  const pasta = base.replace(/[^/]*$/, '');         // pasta do site (para os links dos e-mails)
   const $ = id => document.getElementById(id);
   const RE_USUARIO = /^[a-z0-9._]{3,20}$/;
   const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   // ---------- painéis e abas ----------
-  const paineis = ['entrar', 'criar', 'esqueci', 'nova', 'confira'];
+  const paineis = ['entrar', 'criar', 'esqueci', 'confira'];
   function mostrar(nome) {
     paineis.forEach(p => { $('painel-' + p).hidden = p !== nome; });
     const abas = document.querySelector('.login-abas');
@@ -19,7 +20,7 @@
       aba.tabIndex = p === nome ? 0 : -1;
     });
     document.title = { entrar: 'PRISMA — Entrar', criar: 'PRISMA — Criar conta', esqueci: 'PRISMA — Recuperar senha',
-      nova: 'PRISMA — Nova senha', confira: 'PRISMA — Confira seu e-mail' }[nome];
+      confira: 'PRISMA — Confira seu e-mail' }[nome];
     const foco = $('painel-' + nome).querySelector('input');
     if (foco && document.activeElement !== foco) foco.focus({ preventScroll: true });
   }
@@ -63,7 +64,6 @@
     'cad-email': v => RE_EMAIL.test(v.trim()) ? '' : 'Informe um e-mail válido.',
     'cad-senha': v => senhaForte(v) ? '' : 'A senha precisa atender a todos os requisitos abaixo.',
     'esq-email': v => RE_EMAIL.test(v.trim()) ? '' : 'Informe um e-mail válido.',
-    'nova-senha': v => senhaForte(v) ? '' : 'A senha precisa atender a todos os requisitos abaixo.',
   };
   const validar = inp => erro(inp, regras[inp.id] ? regras[inp.id](inp.value) : '');
   const validarForm = form => [...form.querySelectorAll('input')].map(validar).every(Boolean);
@@ -76,25 +76,9 @@
     const v = e.target.value.toLowerCase().replace(/\s+/g, '');
     if (v !== e.target.value) e.target.value = v;
   });
-  // requisitos da senha: cada um ganha um ✓ (e fica verde) quando atendido
-  const REQUISITOS = {
-    maiuscula: v => /\p{Lu}/u.test(v),
-    minuscula: v => /\p{Ll}/u.test(v),
-    numero: v => /[0-9]/.test(v),
-    especial: v => /[^\p{L}\p{N}]/u.test(v),
-    tamanho: v => v.length >= 8,
-  };
-  function senhaForte(v) { return Object.values(REQUISITOS).every(f => f(v)); }
-  function ligarRequisitos(inputId, listaId) {
-    const lista = $(listaId);
-    const atualizar = () => lista.querySelectorAll('li').forEach(li => {
-      li.dataset.ok = String(REQUISITOS[li.dataset.req]($(inputId).value));
-    });
-    $(inputId).addEventListener('input', atualizar);
-    atualizar();
-  }
+  // requisitos da senha (regras em js/senha.js)
+  const { senhaForte, ligarRequisitos } = window.PRISMA_SENHA;
   ligarRequisitos('cad-senha', 'requisitos-senha');
-  ligarRequisitos('nova-senha', 'requisitos-nova');
 
   // envio com trava contra duplo clique
   function aoEnviar(form, rotulo, fn) {
@@ -152,7 +136,7 @@
 
     const { data, error } = await sb.auth.signUp({
       email, password: senha,
-      options: { data: { nome, usuario }, emailRedirectTo: base },
+      options: { data: { nome, usuario }, emailRedirectTo: pasta + 'email-confirmado.html' },
     });
     if (error) {
       if (/database error|already|registered/i.test(error.message)) toast('Esse nome de usuário ou e-mail já está em uso.', 'erro');
@@ -172,31 +156,17 @@
 
   // ---------- ESQUECI A SENHA ----------
   aoEnviar($('form-esqueci'), 'Enviando…', async () => {
-    await sb.auth.resetPasswordForEmail($('esq-email').value.trim().toLowerCase(), { redirectTo: base });
+    await sb.auth.resetPasswordForEmail($('esq-email').value.trim().toLowerCase(), { redirectTo: pasta + 'redefinir-senha.html' });
     toast('Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha.', 'info');
     mostrar('entrar');
   });
 
-  // ---------- NOVA SENHA ----------
-  aoEnviar($('form-nova'), 'Salvando…', async () => {
-    const { error } = await sb.auth.updateUser({ password: $('nova-senha').value });
-    if (error) { toast('Não foi possível salvar. Abra o link do e-mail de novo.', 'erro'); return; }
-    toast('Senha alterada! Você já está conectado.', 'sucesso');
-    irParaSite();
-  });
-
   // ---------- estado inicial ----------
-  const recuperacao = /type=recovery/.test(hashInicial);
-  const confirmacao = /type=(signup|email)/.test(hashInicial);
-  const erroLink = /error_description=([^&]+)/.exec(hashInicial);
-  sb.auth.onAuthStateChange(evento => { if (evento === 'PASSWORD_RECOVERY') mostrar('nova'); });
-  mostrar(recuperacao ? 'nova' : hashInicial === '#criar' ? 'criar' : 'entrar');
-  if (erroLink) toast('Esse link expirou ou já foi usado. Peça um novo.', 'erro');
+  mostrar(hashInicial === '#criar' ? 'criar' : hashInicial === '#esqueci' ? 'esqueci' : 'entrar');
 
   sb.auth.getSession().then(({ data }) => {
-    if (!data || !data.session || recuperacao) return;
-    if (confirmacao) toast('E-mail confirmado! Sua conta está ativa.', 'sucesso');
-    else toast('Você já está conectado.', 'info');
+    if (!data || !data.session) return;
+    toast('Você já está conectado.', 'info');
     irParaSite();
   }).catch(() => {});
 })();

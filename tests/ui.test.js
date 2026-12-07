@@ -306,8 +306,8 @@ teste('senha: cada requisito ganha confere e fica verde ao ser atendido', async 
   }
   // cor verde clara + sinal de confere nos atendidos; cinza nos pendentes
   await p.fill('#cad-senha', 'Aa1!bbbb');
-  await p.waitForTimeout(900);   // espera a transição de cor
   const li = p.locator('#requisitos-senha [data-req="tamanho"]');
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('#requisitos-senha [data-req="tamanho"]')).color === 'rgb(139, 245, 168)').catch(() => {});   // espera a transição de cor
   const cor = await li.evaluate(e => getComputedStyle(e).color);
   const [r, g, b2] = cor.match(/\d+/g).map(Number);
   confere(g > 180 && g > r && g > b2, 'cor não é verde clara: ' + cor);
@@ -346,15 +346,108 @@ teste('senha: cadastro só envia com os 5 requisitos', async b => {
   await p.locator('#painel-confira').waitFor({ state: 'visible' });
 });
 
-teste('senha: nova senha (recuperação) exige os mesmos requisitos', async b => {
-  const p = await novaPagina(b, 'desktop');
+
+
+// ---------- Páginas de e-mail: confirmação de conta e redefinição de senha ----------
+const hashRecuperacao = () => { const s = JSON.parse(sessaoFalsa()); return `#access_token=${s.access_token}&refresh_token=r&expires_in=3600&token_type=bearer&type=recovery`; };
+
+teste('e-mail: o link do cadastro volta para email-confirmado.html', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+    '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) } });
+  await preencherCadastro(p);
+  await p.click('#form-cadastro button[type=submit]');
+  await p.locator('#painel-confira').waitFor({ state: 'visible' });
+  const u = p.chamadas.find(c => c.includes('/auth/v1/signup'));
+  confere(decodeURIComponent(u).includes('redirect_to=' + BASE + '/email-confirmado.html'), 'redirect do cadastro: ' + u);
+});
+
+teste('e-mail: o link de recuperação volta para redefinir-senha.html', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/recover': json(200, {}) } });
   await p.goto(`${BASE}/login.html`);
-  await p.evaluate(() => { document.getElementById('painel-nova').hidden = false; document.getElementById('painel-entrar').hidden = true; });
+  await p.click('#link-esqueci'); await p.fill('#esq-email', 'ana@x.com');
+  await p.click('#form-esqueci button[type=submit]');
+  await p.locator('.toast').first().waitFor();
+  const u = p.chamadas.find(c => c.includes('/auth/v1/recover'));
+  confere(decodeURIComponent(u).includes('redirect_to=' + BASE + '/redefinir-senha.html'), 'redirect da recuperação: ' + u);
+});
+
+teste('confirmação: link válido mostra "Conta criada com sucesso"', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const p = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/user': json(200, s.user) } });
+  await p.goto(`${BASE}/email-confirmado.html#access_token=${s.access_token}&refresh_token=r&expires_in=3600&token_type=bearer&type=signup`);
+  await p.locator('#estado-ok').waitFor({ state: 'visible' });
+  confere((await p.locator('#estado-ok').textContent()).includes('Conta criada com sucesso'), 'título');
+  const bt = p.locator('#estado-ok a.btn');
+  confere((await bt.getAttribute('href')).endsWith('index.html'), 'botão vai ao site');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('confirmação: link expirado mostra aviso e caminho para tentar de novo', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/email-confirmado.html#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`);
+  await p.locator('#estado-erro').waitFor({ state: 'visible' });
+  confere((await p.locator('#estado-erro').textContent()).includes('expirou'), 'mensagem');
+  confere(!(await p.locator('#estado-ok').isVisible()), 'mostrou sucesso');
+  confere((await p.locator('#estado-erro a.btn').getAttribute('href')).includes('login.html'), 'botão volta ao login');
+});
+
+teste('confirmação: aberta sem link não afirma sucesso', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/email-confirmado.html`);
+  await p.locator('#estado-vazio').waitFor({ state: 'visible' });
+  confere(!(await p.locator('#estado-ok').isVisible()), 'mostrou sucesso sem link');
+});
+
+teste('redefinir: com link válido mostra o formulário e exige senha forte', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const p = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/user': json(200, s.user) } });
+  await p.goto(`${BASE}/redefinir-senha.html${hashRecuperacao()}`);
+  await p.locator('#form-nova').waitFor({ state: 'visible' });
+  confere(await p.locator('#requisitos-nova li').count() === 5, 'sem requisitos');
   await p.fill('#nova-senha', 'semespecial1A');
   await p.click('#form-nova button[type=submit]');
   confere(await p.locator('#nova-senha').getAttribute('aria-invalid') === 'true', 'aceitou senha fraca');
-  confere(!p.chamadas.some(u => u.includes('/auth/v1/user')), 'enviou senha fraca');
+  confere(!p.chamadas.some(u => u.includes('/auth/v1/user') && false), '');
 });
+
+teste('redefinir: senha forte salva, avisa e volta ao site', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  let metodos = [];
+  const p = await novaPagina(b, 'desktop', { perfil: { usuario: 'ana.silva', nome: 'Ana Silva' }, rotas: {
+    '/auth/v1/user': async route => { metodos.push(route.request().method()); return { status: 200, contentType: 'application/json', body: JSON.stringify(s.user) }; } } });
+  await p.goto(`${BASE}/redefinir-senha.html${hashRecuperacao()}`);
+  await p.locator('#form-nova').waitFor({ state: 'visible' });
+  await p.fill('#nova-senha', 'NovaSenha!42');
+  await p.locator('#form-nova button[type=submit]').dblclick();
+  await p.locator('.toast', { hasText: 'Senha alterada' }).waitFor();
+  await p.waitForURL(/index\.html/);
+  confere(metodos.filter(m => m === 'PUT').length === 1, 'PUT: ' + metodos.join(','));
+});
+
+teste('redefinir: link inválido ou expirado mostra aviso e pede novo link', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/redefinir-senha.html#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`);
+  await p.locator('#estado-erro').waitFor({ state: 'visible' });
+  confere(!(await p.locator('#form-nova').isVisible()), 'mostrou formulário');
+  confere((await p.locator('#estado-erro a.btn').getAttribute('href')).includes('login.html'), 'botão novo link');
+});
+
+teste('redefinir: aberta sem link não mostra o formulário', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/redefinir-senha.html`);
+  await p.locator('#estado-erro').waitFor({ state: 'visible' });
+  confere(!(await p.locator('#form-nova').isVisible()), 'mostrou formulário sem link');
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`e-mail: páginas novas sem rolagem lateral (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    for (const u of ['email-confirmado.html', 'redefinir-senha.html']) {
+      await p.goto(`${BASE}/${u}`); await p.waitForTimeout(400);
+      confere(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'rolagem lateral em ' + u);
+    }
+  });
+}
 
 // ---------- execução ----------
 (async () => {

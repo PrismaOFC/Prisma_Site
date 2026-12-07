@@ -1,0 +1,87 @@
+<!doctype html>
+<!--
+  PRISMA — Redefinir senha (redefinir-senha.html)
+  Página para onde o link do e-mail de recuperação de senha leva: formulário de nova senha (com requisitos) ou aviso de link inválido.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<title>PRISMA — Redefinir senha</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/simbolo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Montserrat:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/vendor/supabase.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/supabase.js" defer></script>
+<script src="js/toast.js" defer></script>
+<script src="js/senha.js" defer></script>
+<script src="js/redefinir.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body class="pagina-login">
+
+<header id="top" class="scrolled">
+  <nav class="wrap nav-login" aria-label="Principal">
+    <a href="index.html" class="logo" aria-label="PRISMA — início"><img src="assets/logo.png" alt="PRISMA"></a>
+    <a href="index.html" class="voltar-site">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      Voltar ao site
+    </a>
+  </nav>
+</header>
+
+<main class="login">
+  <div class="login-card">
+    <!-- VERIFICANDO O LINK -->
+    <section class="painel painel-estado" id="estado-carregando" aria-live="polite">
+      <p class="login-sub">Verificando seu link…</p>
+    </section>
+
+    <!-- NOVA SENHA -->
+    <section class="painel" id="painel-nova" hidden>
+      <h1>Crie uma nova senha</h1>
+      <p class="login-sub">Escolha uma nova senha para sua conta da PRISMA.</p>
+      <form id="form-nova" novalidate>
+        <div class="campo">
+          <label for="nova-senha">Nova senha</label>
+          <div class="senha">
+            <input id="nova-senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="requisitos-nova erro-nova-senha">
+            <button type="button" class="ver-senha" aria-label="Mostrar senha" aria-pressed="false"></button>
+          </div>
+          <ul class="requisitos" id="requisitos-nova" aria-live="polite" aria-label="Requisitos da senha">
+            <li data-req="maiuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra maiúscula</li>
+            <li data-req="minuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra minúscula</li>
+            <li data-req="numero" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um número</li>
+            <li data-req="especial" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um caractere especial (ex.: ! @ # $ %)</li>
+            <li data-req="tamanho" data-ok="false"><span class="req-icone" aria-hidden="true"></span>No mínimo 8 caracteres</li>
+          </ul>
+          <p class="campo-erro" id="erro-nova-senha"></p>
+        </div>
+        <button type="submit" class="btn btn-primary btn-largo">Salvar nova senha</button>
+      </form>
+    </section>
+
+    <!-- LINK INVÁLIDO OU EXPIRADO -->
+    <section class="painel painel-estado" id="estado-erro" hidden>
+      <div class="estado-icone estado-icone-erro" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>
+      </div>
+      <h1>Link expirado ou inválido</h1>
+      <p class="login-sub">Esse link de recuperação expirou, já foi usado ou não é válido. Peça um novo link para criar sua nova senha.</p>
+      <a class="btn btn-primary btn-largo" href="login.html#esqueci">Pedir novo link</a>
+    </section>
+
+  </div>
+</main>
+
+<footer class="footer-login">
+  <p class="copy">© <span id="ano"></span> PRISMA. Todos os direitos reservados.</p>
+</footer>
+</body>
+</html>

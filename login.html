@@ -2,7 +2,7 @@
 <!--
   PRISMA — Entrar / Criar conta (login.html)
   Painéis (só um visível por vez, controlados por js/login.js):
-    entrar · criar (#criar) · esqueci · nova senha (link de recuperação) · confira seu e-mail
+    entrar · criar (#criar) · esqueci (#esqueci) · confira seu e-mail
   Arquivos ligados:
     css/style.css (seção 16), js/vendor/supabase.js, js/config.js, js/supabase.js,
     js/toast.js, js/login.js, js/main.js
@@ -24,6 +24,7 @@
 <script src="js/config.js" defer></script>
 <script src="js/supabase.js" defer></script>
 <script src="js/toast.js" defer></script>
+<script src="js/senha.js" defer></script>
 <script src="js/login.js" defer></script>
 <script src="js/main.js" defer></script>
 </head>
@@ -125,30 +126,6 @@
         </div>
         <button type="submit" class="btn btn-primary btn-largo">Enviar link</button>
         <button type="button" class="link-acao centro" data-ir="entrar">Voltar para entrar</button>
-      </form>
-    </section>
-
-    <!-- NOVA SENHA (aberto pelo link do e-mail de recuperação) -->
-    <section class="painel" id="painel-nova" hidden>
-      <h1>Nova senha</h1>
-      <p class="login-sub">Escolha uma nova senha para sua conta.</p>
-      <form id="form-nova" novalidate>
-        <div class="campo">
-          <label for="nova-senha">Nova senha</label>
-          <div class="senha">
-            <input id="nova-senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="requisitos-nova erro-nova-senha">
-            <button type="button" class="ver-senha" aria-label="Mostrar senha" aria-pressed="false"></button>
-          </div>
-          <ul class="requisitos" id="requisitos-nova" aria-live="polite" aria-label="Requisitos da senha">
-            <li data-req="maiuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra maiúscula</li>
-            <li data-req="minuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra minúscula</li>
-            <li data-req="numero" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um número</li>
-            <li data-req="especial" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um caractere especial (ex.: ! @ # $ %)</li>
-            <li data-req="tamanho" data-ok="false"><span class="req-icone" aria-hidden="true"></span>No mínimo 8 caracteres</li>
-          </ul>
-          <p class="campo-erro" id="erro-nova-senha"></p>
-        </div>
-        <button type="submit" class="btn btn-primary btn-largo">Salvar nova senha</button>
       </form>
     </section>
 
