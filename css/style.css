@@ -354,6 +354,12 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .confira-icone{width:72px;height:72px;margin:0 auto 1.2rem;border-radius:50%;display:grid;place-items:center;color:var(--azul);
   background:radial-gradient(circle,rgba(0,207,255,.16),transparent 70%);border:1px solid rgba(0,207,255,.35)}
 .painel-confira .campo-dica{margin-bottom:1.4rem}
+.painel-estado{text-align:center}
+.estado-icone{width:72px;height:72px;margin:0 auto 1.2rem;border-radius:50%;display:grid;place-items:center;color:var(--azul);
+  background:radial-gradient(circle,rgba(0,207,255,.16),transparent 70%);border:1px solid rgba(0,207,255,.35)}
+.estado-icone-ok{color:#8bf5a8;background:radial-gradient(circle,rgba(139,245,168,.18),transparent 70%);border-color:rgba(139,245,168,.45)}
+.estado-icone-erro{color:var(--vermelho);background:radial-gradient(circle,rgba(255,49,91,.14),transparent 70%);border-color:rgba(255,49,91,.4)}
+.painel-estado .btn-largo{text-decoration:none}
 .footer-login{padding:1.5rem 0;text-align:center;color:var(--muted)}
 .footer-login .copy{margin:0}
 @media (max-width:560px){
