@@ -339,13 +339,12 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .ver-senha:hover{color:var(--branco)}
 .com-prefixo span{position:absolute;left:1rem;top:50%;translate:0 -50%;color:var(--muted);pointer-events:none}
 .com-prefixo input{padding-left:2.1rem}
-.forca{display:flex;align-items:center;gap:.6rem;margin-top:.45rem}
-.forca span{flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}
-.forca span::after{content:"";position:absolute;inset:0 auto 0 0;width:0;border-radius:4px;transition:width .3s,background .3s}
-.forca[data-nivel=fraca] span::after{width:33%;background:var(--vermelho)}
-.forca[data-nivel=media] span::after{width:66%;background:#FFB400}
-.forca[data-nivel=forte] span::after{width:100%;background:#2ee86a}
-.forca small{color:var(--muted);font-size:.75rem;white-space:nowrap}
+.requisitos{list-style:none;margin-top:.7rem;display:grid;gap:.3rem}
+.requisitos li{display:flex;align-items:center;gap:.55rem;font:500 .8rem Montserrat,sans-serif;color:var(--muted);transition:color .2s}
+.req-icone{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(242,242,242,.25);font-size:.7rem;font-weight:700;line-height:1;transition:background .2s,border-color .2s,color .2s}
+.requisitos li[data-ok=true]{color:#8bf5a8}   /* verde claro quando atendido */
+.requisitos li[data-ok=true] .req-icone{background:#8bf5a8;border-color:#8bf5a8;color:#08090D}
+.requisitos li[data-ok=true] .req-icone::before{content:"✓"}
 .link-acao{display:block;margin:-.2rem 0 1.3rem auto;background:none;border:0;color:var(--azul);font:600 .85rem Montserrat,sans-serif;cursor:pointer;padding:.2rem 0}
 .link-acao:hover{text-decoration:underline}
 .link-acao.centro{margin:1.1rem auto 0}
@@ -372,6 +371,7 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
   background:var(--card);color:var(--branco);text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.6)}
 .dialogo[open]{animation:dialogoEntra .2s ease}
 .dialogo::backdrop{background:rgba(8,9,13,.72);backdrop-filter:blur(4px)}
+.travado,.travado body{overflow:hidden}   /* página de trás não rola com a confirmação aberta */
 .dialogo-icone{width:60px;height:60px;margin:0 auto 1rem;border-radius:50%;display:grid;place-items:center;color:var(--vermelho);
   background:rgba(255,49,91,.12);border:1px solid rgba(255,49,91,.35)}
 .dialogo h2{font-size:1.25rem;font-weight:700}

@@ -97,10 +97,16 @@
         <div class="campo">
           <label for="cad-senha">Senha</label>
           <div class="senha">
-            <input id="cad-senha" name="senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="forca-cad-senha erro-cad-senha">
+            <input id="cad-senha" name="senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="requisitos-senha erro-cad-senha">
             <button type="button" class="ver-senha" aria-label="Mostrar senha" aria-pressed="false"></button>
           </div>
-          <div class="forca" id="forca-cad-senha" aria-live="polite"><span></span><small>Mínimo de 8 caracteres</small></div>
+          <ul class="requisitos" id="requisitos-senha" aria-live="polite" aria-label="Requisitos da senha">
+            <li data-req="maiuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra maiúscula</li>
+            <li data-req="minuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra minúscula</li>
+            <li data-req="numero" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um número</li>
+            <li data-req="especial" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um caractere especial (ex.: ! @ # $ %)</li>
+            <li data-req="tamanho" data-ok="false"><span class="req-icone" aria-hidden="true"></span>No mínimo 8 caracteres</li>
+          </ul>
           <p class="campo-erro" id="erro-cad-senha"></p>
         </div>
         <button type="submit" class="btn btn-primary btn-largo">Criar conta</button>
@@ -130,9 +136,16 @@
         <div class="campo">
           <label for="nova-senha">Nova senha</label>
           <div class="senha">
-            <input id="nova-senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="erro-nova-senha">
+            <input id="nova-senha" type="password" autocomplete="new-password" minlength="8" maxlength="128" required aria-describedby="requisitos-nova erro-nova-senha">
             <button type="button" class="ver-senha" aria-label="Mostrar senha" aria-pressed="false"></button>
           </div>
+          <ul class="requisitos" id="requisitos-nova" aria-live="polite" aria-label="Requisitos da senha">
+            <li data-req="maiuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra maiúscula</li>
+            <li data-req="minuscula" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Uma letra minúscula</li>
+            <li data-req="numero" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um número</li>
+            <li data-req="especial" data-ok="false"><span class="req-icone" aria-hidden="true"></span>Um caractere especial (ex.: ! @ # $ %)</li>
+            <li data-req="tamanho" data-ok="false"><span class="req-icone" aria-hidden="true"></span>No mínimo 8 caracteres</li>
+          </ul>
           <p class="campo-erro" id="erro-nova-senha"></p>
         </div>
         <button type="submit" class="btn btn-primary btn-largo">Salvar nova senha</button>
