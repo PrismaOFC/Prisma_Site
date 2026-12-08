@@ -1,0 +1,116 @@
+<!doctype html>
+<!--
+  PRISMA — Página do produto (produto.html)
+  Uma única página serve todos os produtos. O produto vem da URL:
+  produto.html?p=<id do produto> (ids em js/catalogo.js)
+  Arquivos ligados:
+    css/style.css     — visual (o mesmo da página inicial)
+    js/catalogo.js    — catálogo de categorias e produtos
+    js/carrinho.js    — carrinho (adicionar / listar)
+    js/produto.js     — monta a página; preenche os elementos com id abaixo
+    js/main.js        — cabeçalho ao rolar, ano no rodapé, animação de entrada
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Página já é escura: avisa o navegador/extensões para NÃO aplicar modo escuro forçado (que acinzenta textos e linhas coloridas) -->
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://tulvfysmknfffsivxhty.supabase.co wss://tulvfysmknfffsivxhty.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>PRISMA — Produto</title> <!-- trocado por js/produto.js -->
+<link rel="icon" href="assets/simbolo.png">
+
+<!-- Fontes da marca (Google Fonts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Montserrat:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- Estilo no <head>: página já aparece estilizada -->
+<link rel="stylesheet" href="css/style.css">
+
+<!-- Scripts com "defer" rodam na ordem em que aparecem; produto.js vem antes de main.js
+     para a animação de entrada pegar os elementos criados por ele. -->
+<script src="js/vendor/supabase.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/supabase.js" defer></script>
+<script src="js/toast.js" defer></script>
+<script src="js/auth.js" defer></script>
+<script src="js/catalogo.js" defer></script>
+<script src="js/carrinho.js" defer></script>
+<script src="js/produto.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body>
+
+<!-- CABEÇALHO: igual ao da categoria.html.
+     O href de "Fale conosco" (id="wa-nav") é definido por js/produto.js. -->
+<header id="top">
+  <nav class="wrap nav" aria-label="Principal">
+    <a href="index.html" class="logo" aria-label="PRISMA — início"><img src="assets/logo.png" alt="PRISMA"></a>
+    <ul id="menu">
+      <li><a href="index.html#categorias">Categorias</a></li>
+      <li><a href="index.html#produtos">Produtos</a></li>
+      <li><a href="index.html#personalize">Personalize</a></li>
+      <li><a href="index.html#contato">Contato</a></li>
+    </ul>
+    <div class="nav-acoes">
+      <div class="conta" id="conta"><a href="login.html" class="conta-entrar"><span>Entrar</span></a></div>
+      <a id="wa-nav" href="#" target="_blank" rel="noopener" class="btn btn-primary">Fale conosco</a>
+    </div>
+    <button type="button" class="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
+  </nav>
+</header>
+
+<main>
+  <section class="prod-pagina">
+    <div class="wrap">
+      <a href="index.html#produtos" class="voltar" id="prod-voltar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+        Voltar para a categoria
+      </a>
+      <div class="prod-layout rv">
+        <!-- GALERIA: foto principal + miniaturas (montadas por js/produto.js) -->
+        <div class="galeria" id="galeria">
+          <div class="galeria-principal" id="galeria-principal"></div>
+          <div class="galeria-minis" id="galeria-minis"></div>
+        </div>
+        <!-- INFORMAÇÕES: categoria, nome, preço, descrição e botões -->
+        <div class="prod-info">
+          <span class="eyebrow" id="prod-categoria"></span>
+          <h1 id="prod-nome"></h1>
+          <p class="prod-preco" id="prod-preco"></p>
+          <p class="prod-descricao" id="prod-descricao"></p>
+          <div class="prod-acoes" id="prod-acoes">
+            <button type="button" class="btn btn-primary" id="prod-finalizar">Finalizar compra</button>
+            <button type="button" class="btn btn-ghost" id="prod-add">Adicionar ao carrinho</button>
+            <a class="btn btn-ghost" id="prod-zap" href="#" target="_blank" rel="noopener">Pedir pelo WhatsApp</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- RODAPÉ: igual ao da página inicial (ano preenchido por js/main.js) -->
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <img src="assets/logo.png" alt="PRISMA">
+        <div class="slogan">Tecnologia que ganha forma.</div>
+      </div>
+      <ul>
+        <li><a href="index.html#categorias">Categorias</a></li>
+        <li><a href="index.html#produtos">Produtos</a></li>
+        <li><a href="index.html#personalize">Personalize</a></li>
+        <li><a href="index.html#contato">Contato</a></li>
+      </ul>
+    </div>
+    <p class="copy">© <span id="ano"></span> PRISMA. Todos os direitos reservados.</p>
+  </div>
+</footer>
+
+</body>
+</html>

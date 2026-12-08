@@ -942,6 +942,105 @@ teste('categoria: título usa o span do gradiente e nada de dados vira HTML', as
   confere(await p.locator('#modelos [class*=grad]').count() === 0, 'grad nos cards');
 });
 
+// ---------- produto.html ----------
+// Catálogo alterado na rota: o vaso passa a ter 2 fotos (ou nenhuma)
+async function comFotos(p, fotos) {
+  await p.route('**/js/catalogo.js', async route => {
+    const r = await route.fetch(); const corpo = await r.text();
+    await route.fulfill({ response: r, body: corpo.replace("['assets/vaso.jpg']", fotos) });
+  });
+}
+const abrirProduto = async (p, id = 'vaso-geometrico') => { await abrirComCarrinho(p, 'produto.html?p=' + id); await p.locator('#prod-nome').waitFor(); };
+
+teste('produto: mostra nome, categoria, preço, descrição longa e título da aba', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirProduto(p);
+  confere(await p.locator('#prod-nome').textContent() === 'Vaso Geométrico', 'nome');
+  confere((await p.locator('#prod-categoria').textContent()).includes('Decoração'), 'categoria: ' + await p.locator('#prod-categoria').textContent());
+  confere((await p.locator('#prod-preco').textContent()).replace(/\s/g, ' ') === 'R$ 100,00', 'preço');
+  confere((await p.locator('#prod-descricao').textContent()).startsWith('Vaso de facetas impresso em 3D'), 'descrição');
+  confere(await p.title() === 'PRISMA — Vaso Geométrico', 'título: ' + await p.title());
+  confere((await p.locator('.voltar').getAttribute('href')) === 'categoria.html?c=decoracao', 'voltar');
+  confere(await p.locator('#prod-acoes .btn').count() === 3, 'três botões');
+});
+
+teste('produto: galeria com foto principal e miniaturas; clicar troca a principal', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await comFotos(p, "['assets/vaso.jpg','assets/embalagem.jpg']");
+  await abrirProduto(p);
+  const src = () => p.locator('#galeria-principal img').getAttribute('src');
+  confere(await src() === 'assets/vaso.jpg', 'principal inicial');
+  confere(await p.locator('#galeria-minis button').count() === 2, 'miniaturas');
+  await p.locator('#galeria-minis button').nth(1).click();
+  confere(await src() === 'assets/embalagem.jpg', 'principal após troca: ' + await src());
+});
+
+teste('produto: sem foto mostra 3 placeholders "Foto em breve"', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await comFotos(p, '[]');
+  await abrirProduto(p);
+  const ph = await p.locator('#galeria .ph').allTextContents();
+  confere(ph.length === 3 && ph.every(t => t === 'Foto em breve'), 'placeholders: ' + JSON.stringify(ph));
+});
+
+teste('produto: Adicionar ao carrinho mostra o aviso e não navega', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirProduto(p);
+  await p.locator('#prod-add').click();
+  await p.locator('.toast').filter({ hasText: 'Vaso Geométrico foi adicionado ao carrinho.' }).waitFor();
+  confere(p.url().includes('produto.html'), 'navegou: ' + p.url());
+  confere(await p.evaluate(() => PRISMA_CARRINHO.contar()) === 1, 'carrinho');
+});
+
+teste('produto: Finalizar compra adiciona e abre o carrinho', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirProduto(p);
+  await p.locator('#prod-finalizar').click();
+  await p.waitForURL('**/carrinho.html');
+  confere(JSON.stringify(JSON.parse(await lerCarrinhoLocal(p))) === JSON.stringify([{ id: 'vaso-geometrico', quantidade: 1 }]), 'local: ' + await lerCarrinhoLocal(p));
+});
+
+teste('produto: Finalizar compra não duplica item que já está no carrinho', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirProduto(p);
+  await p.evaluate(() => PRISMA_CARRINHO.adicionar('vaso-geometrico'));
+  await p.locator('#prod-finalizar').click();
+  await p.waitForURL('**/carrinho.html');
+  confere(JSON.stringify(JSON.parse(await lerCarrinhoLocal(p))) === JSON.stringify([{ id: 'vaso-geometrico', quantidade: 1 }]), 'local: ' + await lerCarrinhoLocal(p));
+});
+
+teste('produto: botão do WhatsApp leva o nome do produto', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirProduto(p);
+  const href = await p.locator('#prod-zap').getAttribute('href');
+  confere(href.startsWith('https://wa.me/') && decodeURIComponent(href).includes('Vaso Geométrico'), 'href: ' + href);
+});
+
+for (const [nome, q] of [['inexistente', '?p=nao-existe'], ['com HTML', '?p=' + encodeURIComponent('<img src=x onerror=alert(1)>')], ['sem parâmetro', ''], ['__proto__', '?p=__proto__']]) {
+  teste(`produto: ${nome} vai para erro.html?codigo=404`, async b => {
+    const p = await novaPagina(b, 'desktop');
+    await p.goto(`${BASE}/produto.html${q}`);
+    await p.waitForURL('**/erro.html?codigo=404');
+  });
+}
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`produto: sem rolagem lateral (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    await abrirProduto(p);
+    confere(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral');
+  });
+}
+
+teste('produto: duas colunas no desktop, uma no celular', async b => {
+  for (const [tela, duas] of [['desktop', true], ['celular', false]]) {
+    const p = await novaPagina(b, tela);
+    await abrirProduto(p);
+    const g = await p.locator('#galeria').boundingBox(), i = await p.locator('.prod-info').boundingBox();
+    confere((i.x > g.x + g.width - 2) === duas, `${tela}: layout`);
+  }
+});
+
 // ---------- execução ----------
 (async () => {
   const filtro = process.argv[2] || '';
