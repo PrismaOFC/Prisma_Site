@@ -1041,6 +1041,210 @@ teste('produto: duas colunas no desktop, uma no celular', async b => {
   }
 });
 
+// ---------- Carrinho: página (carrinho.html), frete e ida ao pagamento ----------
+const SUP = 'suporte-para-headset', VASO = 'vaso-geometrico', TAB = 'suporte-para-tablet';   // SUP e VASO têm foto; TAB não
+async function abrirCarrinho(p, itens = [], url = 'carrinho.html') {
+  if (itens !== null) {
+    await p.goto(`${BASE}/index.html`);
+    await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [CHAVE_CARRINHO, itens]);
+  }
+  await p.goto(`${BASE}/${url}`);
+  await p.locator('#carrinho-itens li, #carrinho-vazio:not([hidden]), #carrinho-erro:not([hidden])').first().waitFor();
+}
+const resumo = (p, id) => p.locator(id).innerText().then(t => t.replace(/\s+/g, ' ').trim());
+async function calcularFrete(p, cep = '01001-000') {
+  await p.fill('#cep', cep);
+  await p.click('#calcular-frete');
+}
+
+teste('checkout: lista mostra foto, nome, categoria, preço, quantidade e subtotal da linha', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 2 }, { id: TAB, quantidade: 1 }]);
+  const li = p.locator('#carrinho-itens li');
+  confere(await li.count() === 2, 'linhas: ' + await li.count());
+  const a = li.nth(0);
+  confere((await a.locator('img').getAttribute('src')).includes('suporte-headset'), 'foto');
+  confere((await a.locator('a.item-nome').textContent()) === 'Suporte para Headset', 'nome');
+  confere((await a.locator('a.item-nome').getAttribute('href')) === 'produto.html?p=' + SUP, 'link do nome');
+  const txt = (await a.textContent()).replace(/\s+/g, ' ');
+  confere(txt.includes('Setup'), 'categoria: ' + txt);
+  confere(txt.includes('R$ 100,00'), 'preço');
+  confere(await a.locator('.item-qtd-valor').textContent() === '2', 'quantidade');
+  confere((await a.locator('.item-total').textContent()).replace(/\s/g, ' ') === 'R$ 200,00', 'subtotal da linha');
+  confere(await li.nth(1).locator('.ph').count() === 1 && (await li.nth(1).locator('.ph').textContent()).includes('Foto em breve'), 'placeholder');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('checkout: + e − mudam a quantidade; − em 1 e + em 10 ficam desabilitados', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 1 }]);
+  const mais = p.locator('#carrinho-itens .item-mais'), menos = p.locator('#carrinho-itens .item-menos');
+  confere(await menos.isDisabled(), '− deveria estar desabilitado em 1');
+  await mais.click();
+  await p.waitForFunction(() => document.querySelector('.item-qtd-valor').textContent === '2');
+  confere(!(await menos.isDisabled()), '− habilitado em 2');
+  confere(JSON.parse(await lerCarrinhoLocal(p))[0].quantidade === 2, 'gravou 2');
+  await menos.click();
+  await p.waitForFunction(() => document.querySelector('.item-qtd-valor').textContent === '1');
+  await p.evaluate(id => PRISMA_CARRINHO.definir(id, 10), SUP);
+  await p.reload(); await p.locator('#carrinho-itens li').waitFor();
+  confere(await p.locator('#carrinho-itens .item-mais').isDisabled(), '+ deveria estar desabilitado em 10');
+  confere((await resumo(p, '#res-subtotal-rotulo')).includes('10 itens'), 'rótulo');
+});
+
+teste('checkout: remover tira a linha e o resumo acompanha; vazio mostra mensagem e botão', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }]);
+  confere(await resumo(p, '#res-subtotal-rotulo') === 'Subtotal (3 itens)', await resumo(p, '#res-subtotal-rotulo'));
+  confere(await resumo(p, '#res-subtotal') === 'R$ 300,00', 'subtotal');
+  await p.locator('#carrinho-itens li').first().locator('.item-remover').click();
+  await p.waitForFunction(() => document.querySelectorAll('#carrinho-itens li').length === 1);
+  confere(await resumo(p, '#res-subtotal') === 'R$ 100,00', 'subtotal após remover');
+  confere(await resumo(p, '#res-subtotal-rotulo') === 'Subtotal (1 item)', 'rótulo singular');
+  await p.locator('.item-remover').click();
+  await p.locator('#carrinho-vazio').waitFor({ state: 'visible' });
+  confere((await p.locator('#carrinho-vazio').textContent()).includes('Seu carrinho está vazio'), 'mensagem');
+  const bt = p.locator('#carrinho-vazio a.btn');
+  confere((await bt.getAttribute('href')).includes('index.html#produtos'), 'botão para produtos');
+  confere(!(await p.locator('#carrinho-conteudo').isVisible()), 'resumo visível com carrinho vazio');
+});
+
+teste('checkout: CEP com menos de 8 dígitos dá erro no campo; CEP válido mostra frete e total', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 3 }]);
+  await calcularFrete(p, '0100');
+  confere((await p.locator('#cep-erro').textContent()).includes('8 dígitos'), 'erro: ' + await p.locator('#cep-erro').textContent());
+  confere((await p.locator('#cep').getAttribute('aria-invalid')) === 'true', 'aria-invalid');
+  confere(await p.locator('#ir-pagamento').isDisabled(), 'pagamento habilitado sem frete');
+  await calcularFrete(p, '01001-000');
+  confere(await p.locator('#cep-erro').textContent() === '', 'erro some');
+  confere(await resumo(p, '#res-frete-linha') === 'Frete R$ 50,00 (valor de teste)', await resumo(p, '#res-frete-linha'));
+  confere(await resumo(p, '#res-total') === 'R$ 350,00', 'total: ' + await resumo(p, '#res-total'));
+  confere(!(await p.locator('#ir-pagamento').isDisabled()), 'pagamento deveria habilitar');
+  const f = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
+  confere(f.cep === '01001000' && f.valor === 50, 'frete guardado: ' + JSON.stringify(f));
+});
+
+teste('checkout: botão de pagamento desabilitado antes do frete; frete sobrevive ao recarregar; mudar o CEP o invalida', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 1 }]);
+  confere(await p.locator('#ir-pagamento').isDisabled(), 'habilitado antes do frete');
+  await calcularFrete(p);
+  await p.reload(); await p.locator('#carrinho-itens li').waitFor();
+  confere(await resumo(p, '#res-total') === 'R$ 150,00', 'total após recarregar: ' + await resumo(p, '#res-total'));
+  confere((await p.inputValue('#cep')).replace(/\D/g, '') === '01001000', 'CEP preenchido');
+  confere(!(await p.locator('#ir-pagamento').isDisabled()), 'habilitado após recarregar');
+  await p.fill('#cep', '0100');
+  confere(await p.locator('#ir-pagamento').isDisabled(), 'deveria desabilitar ao editar o CEP');
+  confere(await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'frete deveria ser apagado');
+});
+
+teste('checkout: sem login, ir para o pagamento leva ao login com volta=carrinho.html', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 1 }]);
+  await calcularFrete(p);
+  await p.click('#ir-pagamento');
+  await p.waitForURL(/login\.html\?volta=carrinho\.html$/);
+});
+
+teste('checkout: logado, cria o pedido e abre pagamento.html?pedido=PRISMA-XXXXXX', async b => {
+  const sv = servidorCarrinho([{ produto: SUP, quantidade: 2 }, { produto: VASO, quantidade: 1 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await p.route('**/pagamento.html*', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>x</title>' }));
+  await abrirCarrinho(p, null);
+  await calcularFrete(p);
+  await p.click('#ir-pagamento');
+  await p.waitForURL(/pagamento\.html\?pedido=PRISMA-[A-Z0-9]{6}$/);
+  const codigo = new URL(p.url()).searchParams.get('pedido');
+  const ped = JSON.parse(await p.evaluate(c => sessionStorage.getItem('prisma-pedido-' + c), codigo));
+  confere(ped && ped.codigo === codigo, 'pedido guardado');
+  confere(ped.cep === '01001000' && ped.subtotal === 300 && ped.frete === 50 && ped.total === 350, JSON.stringify(ped));
+  confere(JSON.stringify(ped.itens) === JSON.stringify([
+    { id: SUP, nome: 'Suporte para Headset', preco: 100, quantidade: 2 },
+    { id: VASO, nome: 'Vaso Geométrico', preco: 100, quantidade: 1 }]), 'itens: ' + JSON.stringify(ped.itens));
+  confere(typeof ped.criado === 'string' || typeof ped.criado === 'number', 'criado');
+});
+
+teste('checkout: falha do servidor mostra erro com "Tentar de novo", nunca "carrinho vazio"', async b => {
+  let falha = true;
+  const sv = servidorCarrinho([{ produto: SUP, quantidade: 1 }]);
+  const rotas = { ...sv.rotas, '/rpc/carrinho_listar': async () => falha
+    ? { status: 500, contentType: 'application/json', body: '{"message":"x"}' }
+    : { status: 200, contentType: 'application/json', body: JSON.stringify(sv.itens) } };
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas });
+  await abrirCarrinho(p, null);
+  await p.locator('#carrinho-erro').waitFor({ state: 'visible' });
+  confere(!(await p.locator('#carrinho-vazio').isVisible()), 'mostrou carrinho vazio');
+  falha = false;
+  await p.locator('#carrinho-erro button').click();
+  await p.locator('#carrinho-itens li').waitFor();
+  confere(!(await p.locator('#carrinho-erro').isVisible()), 'erro continua');
+});
+
+teste('checkout: login com ?volta=carrinho.html volta ao carrinho; volta externa vai ao index.html', async b => {
+  for (const [volta, esperado] of [['carrinho.html', /\/carrinho\.html$/], ['https://mal.com', /index\.html$/], ['//mal.com', /index\.html$/]]) {
+    const s = JSON.parse(sessaoFalsa());
+    const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas: {
+      '/functions/v1/entrar': json(200, { access_token: s.access_token, refresh_token: 'r' }),
+      '/auth/v1/user': json(200, s.user) } });
+    await p.goto(`${BASE}/login.html?volta=${encodeURIComponent(volta)}`);
+    await p.fill('#ent-id', 'Ana.Silva'); await p.fill('#ent-senha', 'Senha!123');
+    await p.click('#form-entrar button[type=submit]');
+    await p.waitForURL(esperado);
+    await p.context().close();
+  }
+});
+
+teste('checkout: já conectado, login.html?volta=carrinho.html também volta ao carrinho', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: { '/auth/v1/user': json(200, s.user) } });
+  await p.goto(`${BASE}/login.html?volta=carrinho.html`);
+  await p.waitForURL(/\/carrinho\.html$/);
+});
+
+teste('checkout: "Conta criada" mostra "Ver meu carrinho" só quando há itens', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const hash = `#access_token=${s.access_token}&refresh_token=r&expires_in=3600&token_type=bearer&type=signup`;
+  const p = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/user': json(200, s.user), ...servidorCarrinho().rotas } });
+  await p.goto(`${BASE}/email-confirmado.html${hash}`);
+  await p.locator('#estado-ok').waitFor({ state: 'visible' });
+  await p.waitForTimeout(500);
+  confere(await p.locator('#estado-ok a[href="carrinho.html"]').count() === 0, 'botão sem itens');
+  const q = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/user': json(200, s.user), ...servidorCarrinho().rotas } });
+  await q.goto(`${BASE}/index.html`);
+  await q.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [CHAVE_CARRINHO, [{ id: SUP, quantidade: 1 }]]);
+  await q.goto(`${BASE}/email-confirmado.html${hash}`);
+  const bt = q.locator('#estado-ok a[href="carrinho.html"]');
+  await bt.waitFor({ state: 'visible' });
+  confere((await bt.textContent()).trim() === 'Ver meu carrinho', 'texto');
+  confere((await bt.getAttribute('class')).includes('btn-largo'), 'classe');
+  confere(q.erros.length === 0, 'erros: ' + q.erros.join(' | '));
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`checkout: sem rolagem lateral (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    await abrirCarrinho(p, [{ id: SUP, quantidade: 2 }, { id: TAB, quantidade: 1 }]);
+    confere(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral');
+  });
+}
+
+teste('checkout: lista e resumo lado a lado no desktop, empilhados no celular', async b => {
+  for (const [tela, lado] of [['desktop', true], ['celular', false]]) {
+    const p = await novaPagina(b, tela);
+    await abrirCarrinho(p, [{ id: SUP, quantidade: 1 }]);
+    const l = await p.locator('#carrinho-itens').boundingBox(), r = await p.locator('#carrinho-resumo').boundingBox();
+    confere((r.x > l.x + l.width - 2) === lado, `${tela}: layout`);
+  }
+});
+
+teste('checkout: sem erros no console e sem CSP violada', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 1 }]);
+  await calcularFrete(p);
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
 // ---------- execução ----------
 (async () => {
   const filtro = process.argv[2] || '';
