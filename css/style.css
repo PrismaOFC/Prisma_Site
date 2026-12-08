@@ -505,3 +505,22 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
   .item-total{justify-self:end}
   .res-cep-campo{flex-direction:column}
 }
+
+/* ---------- Pagamento de teste (pagamento.html) ---------- */
+.pagamento-pagina .pag-conteudo{display:grid;gap:1.4rem;max-width:36rem}
+.pagamento-pagina .pag-conteudo[hidden]{display:none}
+.pag-aviso{padding:1rem 1.2rem;border-radius:14px;border:1px solid var(--violeta);background:rgba(135,59,255,.14);color:var(--branco);font:700 1rem Montserrat,sans-serif;line-height:1.5;overflow-wrap:anywhere}
+.pag-card{position:static}
+.pag-codigo{font-family:Orbitron,sans-serif;font-weight:700;letter-spacing:.06em;color:var(--azul);overflow-wrap:anywhere}
+.pag-itens{list-style:none;margin:0 0 .6rem;padding:0}
+.pag-item{display:flex;justify-content:space-between;gap:1rem;padding:.55rem 0;border-bottom:1px solid var(--line);color:#c9cad3}
+.pag-item-nome{min-width:0;overflow-wrap:anywhere}
+.pag-item-valor{white-space:nowrap}
+.pag-rotulo{display:block;font-size:.85rem;color:var(--muted);margin-bottom:.5rem}
+.pag-link-campo input{flex:1;min-width:0;padding:.7rem .9rem;border-radius:10px;border:1px solid var(--line);background:rgba(242,242,242,.04);color:var(--branco);font:inherit;font-size:.85rem}
+.pag-link-campo input:focus-visible{outline:2px solid var(--violeta);outline-offset:2px}
+.pag-link-campo .btn{cursor:pointer;white-space:nowrap}
+.pag-voltar{justify-self:start;text-decoration:none;cursor:pointer}
+@media (max-width:560px){
+  .pag-link-campo{flex-direction:column}
+}

@@ -650,7 +650,7 @@ teste('csp: todas as páginas têm a política e nada do site é bloqueado', asy
     rotas: { '/auth/v1/user': json(200, s.user) } });
   const violacoes = [];
   p.on('console', m => { if (/Content Security Policy/i.test(m.text())) violacoes.push(m.text()); });
-  for (const u of ['index.html', 'categoria.html?c=setup', 'carrinho.html', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
+  for (const u of ['index.html', 'categoria.html?c=setup', 'carrinho.html', 'pagamento.html', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
     await p.goto(`${BASE}/${u}`); await p.waitForTimeout(500);
     const csp = await p.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
     confere(/default-src 'self'/.test(csp) && /script-src 'self'/.test(csp) && /object-src 'none'/.test(csp), 'sem CSP em ' + u);
@@ -1285,6 +1285,95 @@ teste('checkout: logado com itens do navegador e conta vazia: a lista mostra os 
   confere(await resumo(p, '#res-subtotal-rotulo') === 'Subtotal (2 itens)', 'rótulo');
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
 });
+
+// ---------- Pagamento fictício (pagamento.html) ----------
+const COD = 'PRISMA-AB12CD';
+const PEDIDO = { codigo: COD, itens: [{ id: SUP, nome: 'Suporte para Headset', preco: 100, quantidade: 2 }, { id: VASO, nome: 'Vaso Geométrico', preco: 100, quantidade: 1 }],
+  cep: '01001000', subtotal: 300, frete: 50, total: 350, criado: '2026-12-08T12:00:00.000Z' };
+async function abrirPagamento(p, { pedido, query = 'pedido=' + COD, logado = true } = {}) {
+  await p.goto(`${BASE}/index.html`);
+  if (pedido !== undefined) await p.evaluate(([k, v]) => sessionStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)), ['prisma-pedido-' + COD, pedido]);
+  await p.goto(`${BASE}/pagamento.html?${query}`);
+  if (logado) await p.locator('#pag-resumo:not([hidden]), #pag-nao-encontrado:not([hidden])').first().waitFor();
+}
+const pagLogado = b => novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: servidorCarrinho().rotas });
+
+teste('pagamento: logado com pedido mostra código, itens, subtotal, frete, total e o aviso', async b => {
+  const p = await pagLogado(b);
+  await abrirPagamento(p, { pedido: PEDIDO });
+  confere(await resumo(p, '#pag-codigo') === COD, 'código: ' + await resumo(p, '#pag-codigo'));
+  confere(await resumo(p, '#pag-aviso') === 'Pagamento de teste — nenhum valor será cobrado', 'aviso: ' + await resumo(p, '#pag-aviso'));
+  const linhas = await p.locator('#pag-itens li').allInnerTexts();
+  confere(linhas.length === 2, 'linhas: ' + linhas.length);
+  confere(linhas[0].replace(/\s+/g, ' ').includes('Suporte para Headset × 2') && linhas[0].replace(/\s+/g, ' ').includes('R$ 200,00'), linhas[0]);
+  confere(linhas[1].replace(/\s+/g, ' ').includes('Vaso Geométrico × 1') && linhas[1].replace(/\s+/g, ' ').includes('R$ 100,00'), linhas[1]);
+  confere(await resumo(p, '#pag-subtotal') === 'Subtotal R$ 300,00', await resumo(p, '#pag-subtotal'));
+  confere(await resumo(p, '#pag-frete') === 'Frete R$ 50,00', await resumo(p, '#pag-frete'));
+  confere(await resumo(p, '#pag-total') === 'Total R$ 350,00', await resumo(p, '#pag-total'));
+  const v = p.locator('#pag-resumo a:has-text("Voltar ao carrinho")');
+  confere((await v.getAttribute('href')) === 'carrinho.html', 'voltar');
+  confere(await p.locator('#pag-link').inputValue() === p.url(), 'link');
+  confere(await p.locator('#pag-nao-encontrado').isHidden(), 'não encontrado visível');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('pagamento: Copiar link copia a URL e avisa', async b => {
+  const p = await pagLogado(b);
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:' + PORTA });
+  await abrirPagamento(p, { pedido: PEDIDO });
+  await p.click('#pag-copiar');
+  await p.locator('.toast').filter({ hasText: 'Link copiado.' }).waitFor();
+  confere(await p.evaluate(() => navigator.clipboard.readText()) === p.url(), 'área de transferência');
+});
+
+teste('pagamento: sem login vai ao login com volta=carrinho.html', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirPagamento(p, { pedido: PEDIDO, logado: false });
+  await p.waitForURL(/login\.html\?volta=carrinho\.html$/);
+});
+
+teste('pagamento: código desconhecido ou fora do formato mostra "não encontrado" sem valores', async b => {
+  for (const [query, pedido] of [['pedido=PRISMA-ZZZZZZ', PEDIDO], ['pedido=prisma-ab12cd', PEDIDO], ['pedido=PRISMA-AB12CDE', PEDIDO],
+    ['pedido=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E', PEDIDO], ['', PEDIDO], ['pedido=' + COD, undefined]]) {
+    const p = await pagLogado(b);
+    await abrirPagamento(p, { pedido, query });
+    const nf = p.locator('#pag-nao-encontrado');
+    confere(await nf.isVisible(), 'não encontrado oculto: ' + query);
+    confere((await nf.innerText()).includes('Pedido de teste não encontrado'), 'texto: ' + query);
+    confere((await nf.locator('a.btn').getAttribute('href')) === 'carrinho.html', 'botão: ' + query);
+    confere(await p.locator('#pag-resumo').isHidden(), 'resumo visível: ' + query);
+    confere(!(await p.locator('body').innerText()).includes('R$'), 'mostrou valores: ' + query);
+    confere(await p.locator('body img[src="x"]').count() === 0, 'criou img');
+    await p.context().close();
+  }
+});
+
+teste('pagamento: snapshot corrompido ou incompleto é "não encontrado"', async b => {
+  for (const pedido of ['{lixo', '[]', 'null', { ...PEDIDO, itens: [] }, { ...PEDIDO, total: '350' }, { ...PEDIDO, itens: [{ id: SUP }] }, { ...PEDIDO, codigo: 'PRISMA-OUTRO1' }]) {
+    const p = await pagLogado(b);
+    await abrirPagamento(p, { pedido });
+    confere(await p.locator('#pag-nao-encontrado').isVisible(), 'deveria não encontrar: ' + JSON.stringify(pedido));
+    confere(await p.locator('#pag-resumo').isHidden(), 'resumo visível: ' + JSON.stringify(pedido));
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+    await p.context().close();
+  }
+});
+
+teste('pagamento: nome de item com HTML aparece como texto', async b => {
+  const p = await pagLogado(b);
+  await abrirPagamento(p, { pedido: { ...PEDIDO, itens: [{ id: 'x', nome: '<img src=x onerror="window.__xss=1">', preco: 100, quantidade: 1 }], subtotal: 100, total: 150 } });
+  confere((await p.locator('#pag-itens').innerText()).includes('<img'), 'texto');
+  confere(await p.locator('#pag-itens img').count() === 0, 'criou img');
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`pagamento: sem rolagem lateral (${tela})`, async b => {
+    const p = await novaPagina(b, tela, { sessao: sessaoFalsa(), perfil: PERFIL, rotas: servidorCarrinho().rotas });
+    await abrirPagamento(p, { pedido: PEDIDO });
+    confere(await p.locator('#pag-resumo').isVisible(), 'resumo');
+    confere(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral');
+  });
+}
 
 // ---------- execução ----------
 (async () => {
