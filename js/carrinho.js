@@ -1,0 +1,224 @@
+/* =====================================================================
+   PRISMA — Carrinho (window.PRISMA_CARRINHO) e ícone no cabeçalho
+   - Visitante: itens guardados no navegador (localStorage 'prisma-carrinho').
+   - Logado: itens guardados na conta (funções carrinho_* do Supabase).
+   - Ao entrar na conta, os itens do navegador são somados aos da conta; o
+     navegador só é limpo se o Supabase confirmar.
+   Depende de js/supabase.js (window.sb), js/toast.js e js/catalogo.js.
+   Produtos que não existem no catálogo são ignorados.
+
+   Uso:
+     await PRISMA_CARRINHO.itens()          → [{id, quantidade}] (rejeita se o servidor falhar)
+     await PRISMA_CARRINHO.adicionar(id, 1) → true/false (não mostra o toast de "adicionado")
+     await PRISMA_CARRINHO.definir(id, 3)   → 0 remove
+     await PRISMA_CARRINHO.remover(id)
+     await PRISMA_CARRINHO.contar()         → soma das quantidades
+   Depois de cada mudança: document dispara CustomEvent('prisma:carrinho', {detail: {total}}).
+   ===================================================================== */
+(function () {
+  const CHAVE = 'prisma-carrinho';
+  const MAX_QTD = 10;
+  const MAX_PRODUTOS = 50;
+  const MSG_LIMITE_QTD = 'Limite de 10 unidades por produto.';
+  const MSG_LIMITE_PRODUTOS = 'Seu carrinho chegou ao limite de 50 produtos diferentes.';
+  const MSG_FALHA = 'Não foi possível atualizar o carrinho. Tente de novo.';
+  const MSG_FALHA_SOMAR = 'Não foi possível juntar os itens deste navegador à sua conta. Eles continuam aqui; tente de novo mais tarde.';
+
+  const avisar = (msg, tipo) => window.toast && window.toast(msg, tipo);
+  const existe = id => typeof id === 'string' && !!(window.PRISMA_CATALOGO && window.PRISMA_CATALOGO.produto(id));
+  const somar = lista => lista.reduce((t, i) => t + i.quantidade, 0);
+
+  // Limpa uma lista vinda de fora (navegador ou servidor): só produtos do catálogo,
+  // quantidade inteira de 1 a 10, sem ids repetidos.
+  function normalizar(bruto) {
+    if (!Array.isArray(bruto)) return [];
+    const vistos = new Set(), saida = [];
+    for (const i of bruto) {
+      if (!i || typeof i !== 'object' || !existe(i.id) || vistos.has(i.id)) continue;
+      if (!Number.isInteger(i.quantidade) || i.quantidade < 1) continue;
+      vistos.add(i.id);
+      saida.push({ id: i.id, quantidade: Math.min(i.quantidade, MAX_QTD) });
+    }
+    return saida;
+  }
+
+  // ---------- navegador (visitante) ----------
+  function lerLocal() {
+    try { return normalizar(JSON.parse(localStorage.getItem(CHAVE))); } catch { return []; }
+  }
+  function gravarLocal(lista) {
+    try {
+      if (lista.length) localStorage.setItem(CHAVE, JSON.stringify(lista));
+      else localStorage.removeItem(CHAVE);
+      return true;
+    } catch { return false; }   // navegador sem espaço ou com armazenamento bloqueado
+  }
+
+  // ---------- conta (logado) ----------
+  async function logado() {
+    if (!window.sb) return false;
+    try {
+      const { data } = await window.sb.auth.getSession();
+      return !!(data && data.session);
+    } catch { return false; }
+  }
+  async function lerServidor() {
+    const { data, error } = await window.sb.rpc('carrinho_listar');
+    if (error) throw error;
+    return normalizar((data || []).map(r => ({ id: r && r.produto, quantidade: r && r.quantidade })));
+  }
+  function avisarErroServidor(error) {
+    avisar(error && error.code === '54000' ? MSG_LIMITE_PRODUTOS : MSG_FALHA, 'erro');
+  }
+
+  // ---------- leitura ----------
+  async function itens() {
+    return (await logado()) ? lerServidor() : lerLocal();
+  }
+
+  // Mudanças em fila: dois cliques rápidos não leem o mesmo estado e perdem uma unidade.
+  let fila = Promise.resolve();
+  function emFila(fn) {
+    const r = fila.then(fn);
+    fila = r.catch(() => {});
+    return r;
+  }
+
+  function anunciar(total) {
+    document.dispatchEvent(new CustomEvent('prisma:carrinho', { detail: { total } }));
+  }
+
+  // Grava a nova quantidade de um produto (0 remove) e anuncia o total.
+  // Devolve true se gravou.
+  async function gravar(id, qtd, contaAberta, atual) {
+    const nova = atual.filter(i => i.id !== id);
+    if (qtd > 0) {
+      const pos = atual.findIndex(i => i.id === id);
+      pos >= 0 ? nova.splice(pos, 0, { id, quantidade: qtd }) : nova.push({ id, quantidade: qtd });
+    }
+    if (contaAberta) {
+      const { error } = await window.sb.rpc('carrinho_definir', { p_produto: id, p_quantidade: qtd });
+      if (error) {
+        avisarErroServidor(error);
+        anunciar(somar(atual));
+        return false;
+      }
+    } else if (!gravarLocal(nova)) {
+      avisar(MSG_FALHA, 'erro');
+      return false;
+    }
+    anunciar(somar(nova));
+    return true;
+  }
+
+  function adicionar(id, qtd = 1) {
+    return emFila(async () => {
+      if (!existe(id)) return false;
+      qtd = Number.isInteger(qtd) && qtd > 0 ? qtd : 1;
+      const conta = await logado();
+      let atual;
+      try { atual = conta ? await lerServidor() : lerLocal(); }
+      catch { avisar(MSG_FALHA, 'erro'); return false; }
+      const tinha = (atual.find(i => i.id === id) || { quantidade: 0 }).quantidade;
+      if (tinha >= MAX_QTD) { avisar(MSG_LIMITE_QTD, 'info'); return false; }
+      if (!tinha && atual.length >= MAX_PRODUTOS) { avisar(MSG_LIMITE_PRODUTOS, 'info'); return false; }
+      if (tinha + qtd > MAX_QTD) avisar(MSG_LIMITE_QTD, 'info');
+      return gravar(id, Math.min(tinha + qtd, MAX_QTD), conta, atual);
+    });
+  }
+
+  function definir(id, qtd) {
+    return emFila(async () => {
+      if (typeof id !== 'string') return;
+      qtd = Math.trunc(Number(qtd));
+      if (!Number.isFinite(qtd) || qtd < 0) qtd = 0;
+      if (qtd > 0 && !existe(id)) return;
+      if (qtd > MAX_QTD) { avisar(MSG_LIMITE_QTD, 'info'); qtd = MAX_QTD; }
+      const conta = await logado();
+      let atual;
+      try { atual = conta ? await lerServidor() : lerLocal(); }
+      catch { avisar(MSG_FALHA, 'erro'); return; }
+      if (qtd > 0 && !atual.some(i => i.id === id) && atual.length >= MAX_PRODUTOS) {
+        avisar(MSG_LIMITE_PRODUTOS, 'info');
+        return;
+      }
+      await gravar(id, qtd, conta, atual);
+    });
+  }
+
+  const remover = id => definir(id, 0);
+  const contar = async () => somar(await itens());
+
+  // ---------- entrar na conta: soma o carrinho do visitante ----------
+  let mesclando = null;
+  function mesclar() {
+    if (mesclando) return mesclando;   // login e carregamento ao mesmo tempo: soma uma vez só
+    mesclando = emFila(async () => {
+      const locais = lerLocal();
+      if (!locais.length || !(await logado())) return;
+      let falhou;
+      try {
+        const { error } = await window.sb.rpc('carrinho_somar',
+          { p_itens: locais.map(i => ({ produto: i.id, quantidade: i.quantidade })) });
+        falhou = !!error;
+      } catch { falhou = true; }
+      if (falhou) { avisar(MSG_FALHA_SOMAR, 'erro'); return; }
+      gravarLocal([]);
+    }).finally(() => { mesclando = null; });
+    return mesclando;
+  }
+
+  // ---------- ícone no cabeçalho ----------
+  let qtdEl, iconeEl;
+  function criarIcone() {
+    const acoes = document.querySelector('.nav-acoes');
+    if (!acoes) return;
+    iconeEl = document.createElement('a');
+    iconeEl.className = 'carrinho-icone';
+    iconeEl.href = 'carrinho.html';
+    // SVG fixo do código (sem dados), como o ícone de "Entrar" em js/auth.js
+    iconeEl.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/></svg>';
+    qtdEl = document.createElement('span');
+    qtdEl.className = 'carrinho-qtd';
+    qtdEl.setAttribute('aria-hidden', 'true');   // o número já está no aria-label
+    iconeEl.appendChild(qtdEl);
+    acoes.insertBefore(iconeEl, document.getElementById('conta'));
+    mostrar(0);
+  }
+  function mostrar(total) {
+    if (!iconeEl) return;
+    qtdEl.textContent = String(total);
+    qtdEl.hidden = total === 0;
+    iconeEl.setAttribute('aria-label', `Carrinho: ${total} ${total === 1 ? 'item' : 'itens'}`);
+  }
+  // Releitura completa (carregar, entrar, sair, outra aba). A última pedida vence.
+  let pedido = 0;
+  async function atualizarIcone() {
+    const meu = ++pedido;
+    let total;
+    try { total = await contar(); } catch { return; }   // servidor fora do ar: mantém o que está
+    if (meu === pedido) mostrar(total);
+  }
+
+  window.PRISMA_CARRINHO = Object.freeze({ itens, adicionar, definir, remover, contar });
+
+  document.addEventListener('prisma:carrinho', e => {
+    pedido++;   // descarta releituras antigas ainda em andamento
+    mostrar(e.detail && Number.isInteger(e.detail.total) ? e.detail.total : 0);
+  });
+  // Outra aba mudou o carrinho do visitante
+  addEventListener('storage', e => { if (e.key === CHAVE || e.key === null) atualizarIcone(); });
+
+  criarIcone();
+  (async () => {
+    if (lerLocal().length && (await logado())) await mesclar();
+    atualizarIcone();
+  })();
+  if (window.sb) {
+    window.sb.auth.onAuthStateChange(evento => {
+      // setTimeout: não chamar o Supabase de dentro do aviso de login (pode travar o supabase-js)
+      if (evento === 'SIGNED_IN') setTimeout(() => mesclar().then(atualizarIcone));
+      if (evento === 'SIGNED_OUT') setTimeout(atualizarIcone);
+    });
+  }
+})();

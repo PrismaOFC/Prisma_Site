@@ -401,3 +401,17 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .erro-acoes .btn{text-decoration:none}
 @media (prefers-reduced-motion:reduce){.erro-codigo{animation:none}}
 .erro h1{font-family:Montserrat,sans-serif;font-weight:700;font-size:clamp(1.35rem,5vw,1.7rem);line-height:1.25;margin-bottom:.6rem}   /* Orbitron desenha o til do "ã" como acento grave */
+
+
+/* ---------- 19. CARRINHO NO CABEÇALHO — js/carrinho.js ---------------- */
+/* Ícone do carrinho antes da conta; a bolinha com a quantidade só aparece com itens. */
+.carrinho-icone{position:relative;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;
+  color:var(--branco);opacity:.85;transition:opacity .2s,background .2s}
+.carrinho-icone:hover,.carrinho-icone:focus-visible{opacity:1;background:rgba(242,242,242,.06)}
+.carrinho-qtd{position:absolute;top:1px;right:-3px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:linear-gradient(90deg,var(--azul),var(--violeta));color:#fff;font:700 .68rem/1 Montserrat,sans-serif}
+.carrinho-qtd[hidden]{display:none}
+@media (max-width:560px){
+  .carrinho-icone{width:40px;height:40px;border:1px solid var(--line);opacity:1}   /* mesmo visual do "Entrar" no celular */
+}

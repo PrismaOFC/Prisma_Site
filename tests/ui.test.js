@@ -51,6 +51,7 @@ async function novaPagina(browser, tela, { sessao, perfil, rotas = {} } = {}) {
     }
     if (url.includes('/rpc/meu_perfil')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(perfil ? [perfil] : []) });
     if (url.includes('/auth/v1/logout')) return route.fulfill({ status: 204, body: '' });
+    if (url.includes('/rpc/carrinho_listar')) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });   // carrinho vazio na conta
     return route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"no"}' });
   });
   page.captchaResets = 0;
@@ -668,6 +669,209 @@ teste('csp: todas as páginas têm a política e nada do site é bloqueado', asy
     document.addEventListener('securitypolicyviolation', () => r(true), { once: true }); sc.onload = () => r(false); document.head.appendChild(sc); setTimeout(() => r(false), 1500); }));
   confere(bloqueou, 'script de fora não foi bloqueado');
 });
+
+// ---------- Carrinho: estado (js/carrinho.js) e ícone no cabeçalho ----------
+const CHAVE_CARRINHO = 'prisma-carrinho';
+const ok200 = json(200, null);
+const lerCarrinhoLocal = p => p.evaluate(k => localStorage.getItem(k), CHAVE_CARRINHO);
+const qtdIcone = p => p.locator('.carrinho-qtd').textContent().then(t => t.trim());
+// Carrinho "no servidor" simulado: listar devolve o estado; definir e somar o alteram e guardam o corpo enviado
+function servidorCarrinho(inicial = [], { falharSomar = false, falharDefinir = null } = {}) {
+  const sv = { itens: inicial.map(i => ({ ...i })), definir: [], somar: [] };
+  sv.rotas = {
+    '/rpc/carrinho_listar': async () => ({ status: 200, contentType: 'application/json', body: JSON.stringify(sv.itens) }),
+    '/rpc/carrinho_definir': async route => {
+      const c = route.request().postDataJSON(); sv.definir.push(c);
+      if (falharDefinir) return falharDefinir;
+      sv.itens = sv.itens.filter(i => i.produto !== c.p_produto);
+      if (c.p_quantidade > 0) sv.itens.push({ produto: c.p_produto, quantidade: c.p_quantidade });
+      return { status: 204, body: '' };
+    },
+    '/rpc/carrinho_somar': async route => {
+      const c = route.request().postDataJSON(); sv.somar.push(c);
+      if (falharSomar) return { status: 500, contentType: 'application/json', body: '{"message":"falhou"}' };
+      for (const n of c.p_itens) {
+        const e = sv.itens.find(i => i.produto === n.produto);
+        if (e) e.quantidade = Math.min(10, e.quantidade + n.quantidade); else sv.itens.push({ ...n });
+      }
+      return { status: 204, body: '' };
+    },
+  };
+  return sv;
+}
+async function abrirComCarrinho(p, url = 'index.html') {
+  await p.goto(`${BASE}/${url}`);
+  await p.waitForFunction(() => window.PRISMA_CARRINHO);
+  await p.locator('.carrinho-icone').waitFor({ state: 'attached' });
+}
+
+teste('carrinho: visitante: adicionar guarda no navegador e o ícone mostra 2', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirComCarrinho(p);
+  confere(!(await p.locator('.carrinho-qtd').isVisible()), 'contador visível com carrinho vazio');
+  confere(await p.evaluate(() => PRISMA_CARRINHO.adicionar('vaso-geometrico')) === true, 'adicionar não devolveu true');
+  await p.evaluate(() => PRISMA_CARRINHO.adicionar('vaso-geometrico'));
+  confere(JSON.stringify(JSON.parse(await lerCarrinhoLocal(p))) === JSON.stringify([{ id: 'vaso-geometrico', quantidade: 2 }]), 'local: ' + await lerCarrinhoLocal(p));
+  await p.locator('.carrinho-qtd').waitFor({ state: 'visible' });
+  confere(await qtdIcone(p) === '2', 'ícone: ' + await qtdIcone(p));
+  const icone = p.locator('.carrinho-icone');
+  confere((await icone.getAttribute('href')) === 'carrinho.html', 'href do ícone');
+  confere((await icone.getAttribute('aria-label')) === 'Carrinho: 2 itens', 'aria-label: ' + await icone.getAttribute('aria-label'));
+  confere(await p.evaluate(() => document.querySelector('.carrinho-icone').nextElementSibling?.id) === 'conta', 'ícone não está antes de #conta');
+  confere(await p.evaluate(() => PRISMA_CARRINHO.contar()) === 2, 'contar');
+  confere(!p.chamadas.some(u => u.includes('/rpc/carrinho_')), 'chamou o Supabase: ' + p.chamadas.join(' '));
+  // recarregar mantém o carrinho e o ícone
+  await p.reload(); await p.locator('.carrinho-qtd').waitFor({ state: 'visible' });
+  confere(await qtdIcone(p) === '2', 'ícone após recarregar');
+  // definir/remover
+  await p.evaluate(() => PRISMA_CARRINHO.definir('vaso-geometrico', 5));
+  confere(await qtdIcone(p) === '5', 'definir 5');
+  await p.evaluate(() => PRISMA_CARRINHO.remover('vaso-geometrico'));
+  confere(JSON.stringify(await p.evaluate(() => PRISMA_CARRINHO.itens())) === '[]', 'remover');
+  confere(!(await p.locator('.carrinho-qtd').isVisible()), 'contador visível após remover');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('carrinho: evento prisma:carrinho avisa o total', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirComCarrinho(p);
+  const total = await p.evaluate(() => new Promise(r => {
+    document.addEventListener('prisma:carrinho', e => r(e.detail.total), { once: true });
+    PRISMA_CARRINHO.adicionar('suporte-para-celular', 3);
+  }));
+  confere(total === 3, 'total do evento: ' + total);
+});
+
+teste('carrinho: logado: usa o Supabase', async b => {
+  const sv = servidorCarrinho([{ produto: 'suporte-para-headset', quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirComCarrinho(p, 'categoria.html?c=setup');
+  await p.locator('.carrinho-qtd').waitFor({ state: 'visible' });
+  confere(await qtdIcone(p) === '2', 'ícone com o carrinho do servidor: ' + await qtdIcone(p));
+  confere(await p.evaluate(() => PRISMA_CARRINHO.adicionar('vaso-geometrico')) === true, 'adicionar');
+  confere(sv.definir.length === 1, 'chamadas a definir: ' + sv.definir.length);
+  confere(JSON.stringify(sv.definir[0]) === JSON.stringify({ p_produto: 'vaso-geometrico', p_quantidade: 1 }), 'corpo: ' + JSON.stringify(sv.definir[0]));
+  await p.waitForFunction(() => document.querySelector('.carrinho-qtd').textContent.trim() === '3');
+  confere(await lerCarrinhoLocal(p) === null, 'gravou no navegador');
+  const itens = await p.evaluate(() => PRISMA_CARRINHO.itens());
+  confere(JSON.stringify(itens) === JSON.stringify([{ id: 'suporte-para-headset', quantidade: 2 }, { id: 'vaso-geometrico', quantidade: 1 }]), 'itens: ' + JSON.stringify(itens));
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('carrinho: logado: falha ao gravar avisa e mantém o ícone', async b => {
+  const sv = servidorCarrinho([{ produto: 'vaso-geometrico', quantidade: 1 }],
+    { falharDefinir: { status: 500, contentType: 'application/json', body: '{"message":"x"}' } });
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirComCarrinho(p);
+  await p.locator('.carrinho-qtd').waitFor({ state: 'visible' });
+  confere(await p.evaluate(() => PRISMA_CARRINHO.adicionar('vaso-geometrico')) === false, 'adicionar devolveu true');
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Não foi possível atualizar o carrinho. Tente de novo.'), await textoToasts(p));
+  await p.waitForTimeout(200);
+  confere(await qtdIcone(p) === '1', 'ícone mudou: ' + await qtdIcone(p));
+});
+
+teste('carrinho: logado: limite de 50 produtos diferentes avisa', async b => {
+  const sv = servidorCarrinho([], { falharDefinir: { status: 400, contentType: 'application/json',
+    body: JSON.stringify({ code: '54000', message: 'Limite de 50 produtos no carrinho', details: null, hint: null }) } });
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirComCarrinho(p);
+  confere(await p.evaluate(() => PRISMA_CARRINHO.adicionar('vaso-geometrico')) === false, 'adicionar devolveu true');
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Seu carrinho chegou ao limite de 50 produtos diferentes.'), await textoToasts(p));
+});
+
+const LOCAIS = [{ id: 'vaso-geometrico', quantidade: 2 }, { id: 'suporte-para-celular', quantidade: 1 }];
+async function entrarNaPagina(p) {
+  const s = JSON.parse(sessaoFalsa());
+  await p.evaluate(([at]) => window.sb.auth.setSession({ access_token: at, refresh_token: 'r' }), [s.access_token]);
+}
+
+teste('carrinho: entrar soma o carrinho do visitante e limpa o navegador', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const sv = servidorCarrinho([{ produto: 'vaso-geometrico', quantidade: 1 }]);
+  const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas: { ...sv.rotas, '/auth/v1/user': json(200, s.user) } });
+  await abrirComCarrinho(p);
+  await p.evaluate(([k, v]) => localStorage.setItem(k, v), [CHAVE_CARRINHO, JSON.stringify(LOCAIS)]);
+  await entrarNaPagina(p);
+  await p.waitForFunction(k => !localStorage.getItem(k), CHAVE_CARRINHO);
+  confere(sv.somar.length === 1, 'chamadas a somar: ' + sv.somar.length);
+  confere(JSON.stringify(sv.somar[0]) === JSON.stringify({ p_itens: [{ produto: 'vaso-geometrico', quantidade: 2 }, { produto: 'suporte-para-celular', quantidade: 1 }] }),
+    'corpo: ' + JSON.stringify(sv.somar[0]));
+  await p.waitForFunction(() => document.querySelector('.carrinho-qtd').textContent.trim() === '4');
+  await p.waitForTimeout(300);
+  confere(sv.somar.length === 1, 'somou mais de uma vez: ' + sv.somar.length);
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('carrinho: sessão já aberta com itens do visitante soma ao carregar', async b => {
+  const sv = servidorCarrinho();
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await p.context().addInitScript(([k, v]) => { if (!sessionStorage.getItem('pronto')) { sessionStorage.setItem('pronto', '1'); localStorage.setItem(k, v); } },
+    [CHAVE_CARRINHO, JSON.stringify(LOCAIS)]);
+  await abrirComCarrinho(p);
+  await p.waitForFunction(k => !localStorage.getItem(k), CHAVE_CARRINHO);
+  await p.waitForFunction(() => document.querySelector('.carrinho-qtd').textContent.trim() === '3');
+  await p.waitForTimeout(300);
+  confere(sv.somar.length === 1, 'chamadas a somar: ' + sv.somar.length);
+});
+
+teste('carrinho: falha ao somar mantém os itens do visitante', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const sv = servidorCarrinho([], { falharSomar: true });
+  const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas: { ...sv.rotas, '/auth/v1/user': json(200, s.user) } });
+  await abrirComCarrinho(p);
+  await p.evaluate(([k, v]) => localStorage.setItem(k, v), [CHAVE_CARRINHO, JSON.stringify(LOCAIS)]);
+  await entrarNaPagina(p);
+  await p.locator('.toast').first().waitFor();
+  confere(sv.somar.length === 1, 'chamadas a somar: ' + sv.somar.length);
+  confere((await textoToasts(p)).includes('Não foi possível'), 'toast: ' + await textoToasts(p));
+  confere(JSON.stringify(JSON.parse(await lerCarrinhoLocal(p))) === JSON.stringify(LOCAIS), 'local mudou: ' + await lerCarrinhoLocal(p));
+});
+
+teste('carrinho: localStorage corrompido ou produto inexistente é ignorado', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.context().addInitScript(k => { if (!sessionStorage.getItem('pronto')) { sessionStorage.setItem('pronto', '1'); localStorage.setItem(k, '{lixo'); } }, CHAVE_CARRINHO);
+  await abrirComCarrinho(p);
+  await p.waitForTimeout(200);
+  confere(JSON.stringify(await p.evaluate(() => PRISMA_CARRINHO.itens())) === '[]', 'lixo virou item');
+  confere(!(await p.locator('.carrinho-qtd').isVisible()), 'contador visível com lixo');
+  for (const v of [[{ id: 'nao-existe', quantidade: 3 }], { id: 'vaso-geometrico', quantidade: 1 }, 'null', 42,
+    [null, 'x', { id: 'vaso-geometrico', quantidade: 'abc' }, { id: 'vaso-geometrico', quantidade: 0 }, { id: '__proto__', quantidade: 1 }, { id: 'toString', quantidade: 1 }]]) {
+    await p.evaluate(([k, x]) => localStorage.setItem(k, JSON.stringify(x)), [CHAVE_CARRINHO, v]);
+    const itens = await p.evaluate(() => PRISMA_CARRINHO.itens());
+    confere(JSON.stringify(itens) === '[]', `${JSON.stringify(v)} → ${JSON.stringify(itens)}`);
+  }
+  // item válido no meio de lixo continua; quantidade acima de 10 vira 10
+  await p.evaluate(k => localStorage.setItem(k, JSON.stringify([{ id: 'nao-existe', quantidade: 3 }, { id: 'vaso-geometrico', quantidade: 2 }, { id: 'caixa-modular', quantidade: 99 }])), CHAVE_CARRINHO);
+  const itens = await p.evaluate(() => PRISMA_CARRINHO.itens());
+  confere(JSON.stringify(itens) === JSON.stringify([{ id: 'vaso-geometrico', quantidade: 2 }, { id: 'caixa-modular', quantidade: 10 }]), JSON.stringify(itens));
+  confere(await p.evaluate(() => PRISMA_CARRINHO.adicionar('nao-existe')) === false, 'adicionou produto inexistente');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('carrinho: limite de 10 unidades', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirComCarrinho(p);
+  const r = await p.evaluate(async () => { const rs = []; for (let i = 0; i < 11; i++) rs.push(await PRISMA_CARRINHO.adicionar('caixa-modular')); return rs; });
+  confere(r.slice(0, 10).every(x => x === true) && r[10] === false, 'retornos: ' + r.join(','));
+  confere(JSON.stringify(JSON.parse(await lerCarrinhoLocal(p))) === JSON.stringify([{ id: 'caixa-modular', quantidade: 10 }]), 'local: ' + await lerCarrinhoLocal(p));
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Limite de 10 unidades por produto.'), await textoToasts(p));
+  confere(await qtdIcone(p) === '10', 'ícone');
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`carrinho: ícone visível e sem rolagem lateral (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    await abrirComCarrinho(p, 'categoria.html?c=setup');
+    await p.evaluate(() => PRISMA_CARRINHO.adicionar('suporte-para-controle', 10));
+    await p.locator('.carrinho-qtd').waitFor({ state: 'visible' });
+    confere(await p.locator('.carrinho-icone').isVisible(), 'ícone escondido');
+    confere(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'rolagem lateral');
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+}
 
 // ---------- execução ----------
 (async () => {
