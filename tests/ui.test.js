@@ -1371,6 +1371,24 @@ teste('pagamento: nome de item com HTML aparece como texto', async b => {
   confere(await p.locator('#pag-itens img').count() === 0, 'criou img');
 });
 
+teste('pagamento: no computador usa a largura (resumo à esquerda, link à direita)', async b => {
+  const caixas = p => p.evaluate(() => {
+    const r = s => document.querySelector(s).getBoundingClientRect();
+    const [pedido, link] = [...document.querySelectorAll('#pag-resumo .pag-card')].map(e => e.getBoundingClientRect());
+    return { pedido, link, bloco: r('#pag-resumo') };
+  });
+  const d = await pagLogado(b);
+  await abrirPagamento(d, { pedido: PEDIDO });
+  const a = await caixas(d);
+  confere(a.link.left >= a.pedido.right, `link não está à direita: ${a.link.left} < ${a.pedido.right}`);
+  confere(Math.abs(a.link.top - a.pedido.top) <= 40, `topos distantes: ${a.link.top} x ${a.pedido.top}`);
+  confere(a.bloco.width >= 900, 'bloco estreito: ' + a.bloco.width);
+  const c = await novaPagina(b, 'celular', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: servidorCarrinho().rotas });
+  await abrirPagamento(c, { pedido: PEDIDO });
+  const m = await caixas(c);
+  confere(m.link.top > m.pedido.bottom, `no celular não empilhou: ${m.link.top} <= ${m.pedido.bottom}`);
+});
+
 for (const tela of Object.keys(TELAS)) {
   teste(`pagamento: sem rolagem lateral (${tela})`, async b => {
     const p = await novaPagina(b, tela, { sessao: sessaoFalsa(), perfil: PERFIL, rotas: servidorCarrinho().rotas });

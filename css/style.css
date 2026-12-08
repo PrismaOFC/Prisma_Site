@@ -507,7 +507,9 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 }
 
 /* ---------- Pagamento de teste (pagamento.html) ---------- */
-.pagamento-pagina .pag-conteudo{display:grid;gap:1.4rem;max-width:36rem}
+.pagamento-pagina .pag-conteudo{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:1.4rem 2.5rem;align-items:start}
+.pag-conteudo > .pag-aviso{grid-column:1 / -1}
+.pag-lateral{display:grid;gap:1.4rem;min-width:0}
 .pagamento-pagina .pag-conteudo[hidden]{display:none}
 .pag-aviso{padding:1rem 1.2rem;border-radius:14px;border:1px solid var(--violeta);background:rgba(135,59,255,.14);color:var(--branco);font:700 1rem Montserrat,sans-serif;line-height:1.5;overflow-wrap:anywhere}
 .pag-card{position:static}
@@ -521,6 +523,9 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .pag-link-campo input:focus-visible{outline:2px solid var(--violeta);outline-offset:2px}
 .pag-link-campo .btn{cursor:pointer;white-space:nowrap}
 .pag-voltar{justify-self:start;text-decoration:none;cursor:pointer}
+@media (max-width:980px){
+  .pagamento-pagina .pag-conteudo{grid-template-columns:minmax(0,1fr)}
+}
 @media (max-width:560px){
   .pag-link-campo{flex-direction:column}
 }
