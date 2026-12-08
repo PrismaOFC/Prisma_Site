@@ -72,7 +72,11 @@
   }
 
   // ---------- leitura ----------
+  // Leituras esperam a soma do carrinho do visitante (ao carregar ou ao entrar), senão mostrariam
+  // a conta sem os itens do navegador. Soma que falha não trava a leitura.
   async function itens() {
+    await somaInicial;
+    if (mesclando) await mesclando.catch(() => {});
     return (await logado()) ? lerServidor() : lerLocal();
   }
 
@@ -212,10 +216,11 @@
   addEventListener('storage', e => { if (e.key === CHAVE || e.key === null) atualizarIcone(); });
 
   criarIcone();
-  (async () => {
-    if (lerLocal().length && (await logado())) await mesclar();
-    atualizarIcone();
+  // Criada já na carga do script: nenhuma leitura chega antes de a soma inicial começar
+  const somaInicial = (async () => {
+    try { if (lerLocal().length && (await logado())) await mesclar(); } catch { /* segue sem somar */ }
   })();
+  somaInicial.then(atualizarIcone);
   if (window.sb) {
     window.sb.auth.onAuthStateChange(evento => {
       // setTimeout: não chamar o Supabase de dentro do aviso de login (pode travar o supabase-js)

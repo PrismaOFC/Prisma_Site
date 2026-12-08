@@ -1271,6 +1271,21 @@ teste('carrinho: soma bem-sucedida no login dispara prisma:carrinho com o total 
   confere(await qtdIcone(p) === '5', 'ícone');
 });
 
+teste('checkout: logado com itens do navegador e conta vazia: a lista mostra os itens após a soma (somar lento)', async b => {
+  const sv = servidorCarrinho();
+  const rapida = sv.rotas['/rpc/carrinho_somar'];
+  sv.rotas['/rpc/carrinho_somar'] = async r => { await new Promise(x => setTimeout(x, 800)); return rapida(r); };
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await p.goto(`${BASE}/index.html`);
+  await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [CHAVE_CARRINHO, [{ id: SUP, quantidade: 1 }, { id: VASO, quantidade: 1 }]]);
+  await p.goto(`${BASE}/carrinho.html`);
+  await p.locator('#carrinho-itens li').first().waitFor();
+  confere(await p.locator('#carrinho-itens li').count() === 2, 'linhas: ' + await p.locator('#carrinho-itens li').count());
+  confere(!(await p.locator('#carrinho-vazio').isVisible()), 'mostrou vazio');
+  confere(await resumo(p, '#res-subtotal-rotulo') === 'Subtotal (2 itens)', 'rótulo');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
 // ---------- execução ----------
 (async () => {
   const filtro = process.argv[2] || '';

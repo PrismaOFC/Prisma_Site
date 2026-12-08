@@ -208,6 +208,15 @@
     pagar.disabled = !frete;
   });
 
+  // Mudança que não veio desta tela (soma ao entrar, outra aba): redesenha se o total mudou.
+  // Durante uma ação da própria tela (+/−/remover) ela mesma redesenha ao terminar.
+  document.addEventListener('prisma:carrinho', e => {
+    if (ocupado || !e.detail) return;
+    const atual = lista.reduce((t, i) => t + i.quantidade, 0);
+    if (e.detail.total !== atual) carregar();
+  });
+  addEventListener('storage', () => { if (!ocupado) carregar(); });
+
   $('carrinho-tentar').addEventListener('click', () => { estado('carregando'); carregar(); });
 
   $('wa-nav').href = CAT.wa('Olá, PRISMA! Vim pelo site e gostaria de falar com vocês.');
