@@ -41,6 +41,7 @@
       const { error } = await sb.auth.updateUser({ password: $('nova-senha').value });
       if (error) {
         if (/same|different/i.test(error.message)) toast('A nova senha precisa ser diferente da atual.', 'erro');
+        else if (error.code === 'weak_password' || /weak|should contain|at least/i.test(error.message)) toast('Senha fraca: ela precisa atender a todos os requisitos.', 'erro');
         else if (/session|expired|jwt/i.test(error.message)) { estado('erro'); }
         else toast('Não foi possível salvar. Tente de novo.', 'erro');
         return;

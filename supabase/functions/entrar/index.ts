@@ -25,11 +25,12 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   if (req.method !== "POST") return responde(405, { erro: "Método não permitido." });
 
-  let identificador = "", senha = "";
+  let identificador = "", senha = "", captcha = "";
   try {
     const b = await req.json();
     identificador = String(b?.identificador ?? "").trim().toLowerCase();
     senha = String(b?.senha ?? "");
+    captcha = String(b?.captcha ?? "").slice(0, 2048);   // token do Turnstile (o Supabase confere)
   } catch {
     return responde(400, { erro: "Requisição inválida." });
   }
@@ -59,11 +60,17 @@ Deno.serve(async (req) => {
 
   if (!email) return responde(401, { erro: ERRO_LOGIN });
 
-  const { data, error } = await publico.auth.signInWithPassword({ email, password: senha });
+  const { data, error } = await publico.auth.signInWithPassword({
+    email, password: senha, options: captcha ? { captchaToken: captcha } : undefined,
+  });
   if (!error && data.session) {
     await admin.rpc("srv_limpar_falhas", { p: chave });
     const { access_token, refresh_token } = data.session;
     return responde(200, { access_token, refresh_token });
+  }
+  if (error && (error.code === "captcha_failed" || /captcha/i.test(error.message))) {
+    await desfazer();   // não chegou a testar a senha: não conta como tentativa
+    return responde(400, { erro: "Não foi possível confirmar que você não é um robô. Tente de novo." });
   }
   if (error?.code === "email_not_confirmed") {
     await desfazer();   // senha certa: não conta como falha
