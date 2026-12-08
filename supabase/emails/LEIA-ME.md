@@ -16,3 +16,16 @@ Também no painel, **Authentication → URL Configuration**:
   - `https://prismaofc.github.io/Prisma_Site/login.html`
 
 Sem isso o Supabase ignora o endereço pedido pelo site e manda para `localhost:3000`.
+
+## Aviso de senha alterada
+
+Ativado em **Authentication → Emails → Security notifications → Password changed**:
+
+- Assunto: `Sua senha da PRISMA foi alterada`
+- Corpo: `senha-alterada.html`
+
+## Regras de senha no servidor
+
+**Authentication → Sign In / Providers → Email**: mínimo de 8 caracteres e
+"Lowercase, uppercase letters, digits and symbols". O `js/senha.js` segue
+exatamente as mesmas regras (A-Z, a-z, 0-9 e os símbolos aceitos pelo Supabase).

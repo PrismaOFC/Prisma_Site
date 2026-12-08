@@ -313,23 +313,36 @@ teste('senha: cada requisito ganha confere e fica verde ao ser atendido', async 
   confere(g > 180 && g > r && g > b2, 'cor não é verde clara: ' + cor);
   confere((await li.evaluate(e => getComputedStyle(e.querySelector('.req-icone'), '::before').content || e.querySelector('.req-icone').textContent)).includes('✓'), 'sem confere');
   await p.fill('#cad-senha', '');
-  await p.waitForTimeout(900);
+  await p.waitForFunction(() => getComputedStyle(document.querySelector('#requisitos-senha [data-req="tamanho"]')).color === 'rgb(154, 156, 171)').catch(() => {});
   const cor2 = await li.evaluate(e => getComputedStyle(e).color);
   confere(cor2 !== cor, 'pendente deveria ter outra cor');
 });
 
-teste('senha: especial é o que não é letra nem número (acentos são letras)', async b => {
+teste('senha: requisitos seguem as regras do servidor (A-Z, a-z, 0-9 e símbolos aceitos)', async b => {
   const p = await novaPagina(b, 'desktop');
   await p.goto(`${BASE}/login.html#criar`);
-  for (const c of ['!', '@', '#', '_', '-', ' ', '€']) {
+  for (const c of ['!', '@', '#', '$', '%', '_', '-', '?', '.', '~', '"', '\\']) {
     await p.fill('#cad-senha', 'x' + c);
     confere(await marcado(p, 'especial') === 'true', `"${c}" não contou como especial`);
   }
-  await p.fill('#cad-senha', 'abc123XYZ');
-  confere(await marcado(p, 'especial') === 'false', 'alfanumérico contou como especial');
-  await p.fill('#cad-senha', 'éÉ');   // letras acentuadas são letras, não caractere especial
-  confere(await marcado(p, 'especial') === 'false', 'acento contou como especial');
-  confere(await marcado(p, 'minuscula') === 'true' && await marcado(p, 'maiuscula') === 'true', 'acento não contou como maiúscula/minúscula');
+  for (const c of [' ', '€', '£', '§', 'é']) {   // o Supabase não aceita esses como símbolo
+    await p.fill('#cad-senha', 'abc' + c);
+    confere(await marcado(p, 'especial') === 'false', `"${c}" contou como especial`);
+  }
+  await p.fill('#cad-senha', 'éÉ');   // o servidor só conta A-Z e a-z
+  confere(await marcado(p, 'minuscula') === 'false' && await marcado(p, 'maiuscula') === 'false', 'acento contou como letra exigida');
+  await p.fill('#cad-senha', 'aZ');
+  confere(await marcado(p, 'minuscula') === 'true' && await marcado(p, 'maiuscula') === 'true', 'aZ deveria marcar as duas');
+});
+
+teste('senha: servidor recusa senha fraca e o site avisa', async b => {
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+    '/auth/v1/signup': json(422, { code: 'weak_password', message: 'Password should contain at least one character of each', weak_password: { reasons: ['characters'] } }) } });
+  await preencherCadastro(p, { senha: 'Senha!123' });
+  await p.click('#form-cadastro button[type=submit]');
+  await p.locator('.toast', { hasText: 'Senha' }).first().waitFor();
+  const t = await textoToasts(p);
+  confere(/senha/i.test(t) && /requisitos|forte/i.test(t), 'toast de senha fraca não apareceu: ' + t);
 });
 
 teste('senha: cadastro só envia com os 5 requisitos', async b => {
@@ -424,6 +437,19 @@ teste('redefinir: senha forte salva, avisa e volta ao site', async b => {
   confere(metodos.filter(m => m === 'PUT').length === 1, 'PUT: ' + metodos.join(','));
 });
 
+teste('redefinir: servidor recusa senha fraca e o site avisa', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const p = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/user': async route => route.request().method() === 'PUT'
+    ? { status: 422, contentType: 'application/json', body: JSON.stringify({ code: 'weak_password', message: 'Password should contain at least one character of each' }) }
+    : { status: 200, contentType: 'application/json', body: JSON.stringify(s.user) } } });
+  await p.goto(`${BASE}/redefinir-senha.html${hashRecuperacao()}`);
+  await p.locator('#form-nova').waitFor({ state: 'visible' });
+  await p.fill('#nova-senha', 'Senha!123');
+  await p.click('#form-nova button[type=submit]');
+  await p.locator('.toast', { hasText: 'Senha fraca' }).first().waitFor();
+  confere(!(await textoToasts(p)).includes('alterada'), 'disse que alterou');
+});
+
 teste('redefinir: link inválido ou expirado mostra aviso e pede novo link', async b => {
   const p = await novaPagina(b, 'desktop');
   await p.goto(`${BASE}/redefinir-senha.html#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`);
@@ -448,6 +474,33 @@ for (const tela of Object.keys(TELAS)) {
     }
   });
 }
+
+// ---------- CSP: política de segurança de conteúdo ----------
+teste('csp: todas as páginas têm a política e nada do site é bloqueado', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: { usuario: 'ana.silva', nome: 'Ana Silva' },
+    rotas: { '/auth/v1/user': json(200, s.user) } });
+  const violacoes = [];
+  p.on('console', m => { if (/Content Security Policy/i.test(m.text())) violacoes.push(m.text()); });
+  for (const u of ['index.html', 'categoria.html?c=setup', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
+    await p.goto(`${BASE}/${u}`); await p.waitForTimeout(500);
+    const csp = await p.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
+    confere(/default-src 'self'/.test(csp) && /script-src 'self'/.test(csp) && /object-src 'none'/.test(csp), 'sem CSP em ' + u);
+    confere(!/unsafe-eval/.test(csp) && !/script-src[^;]*unsafe-inline/.test(csp), 'CSP frouxa em ' + u);
+    const ref = await p.evaluate(() => document.querySelector('meta[name="referrer"]')?.content);
+    confere(ref === 'strict-origin-when-cross-origin', 'sem política de referrer em ' + u);
+  }
+  // abre o menu da conta e o diálogo de exclusão (conteúdo criado por JS)
+  await p.goto(`${BASE}/index.html`);
+  await p.locator('.conta-avatar').click(); await p.locator('.conta-excluir').click();
+  await p.locator('#dialogo-excluir').waitFor();
+  await p.waitForTimeout(300);
+  confere(violacoes.length === 0, 'bloqueado pela CSP: ' + violacoes.join(' | '));
+  // um script de fora seria bloqueado
+  const bloqueou = await p.evaluate(() => new Promise(r => { const sc = document.createElement('script'); sc.src = 'https://exemplo-invasor.com/x.js';
+    document.addEventListener('securitypolicyviolation', () => r(true), { once: true }); sc.onload = () => r(false); document.head.appendChild(sc); setTimeout(() => r(false), 1500); }));
+  confere(bloqueou, 'script de fora não foi bloqueado');
+});
 
 // ---------- execução ----------
 (async () => {
