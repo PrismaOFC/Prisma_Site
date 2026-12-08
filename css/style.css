@@ -213,7 +213,13 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .cat-hero p{color:#c9cad3;max-width:36rem;font-family:Montserrat,sans-serif}
 /* Placeholder "Foto em breve" para modelos sem imagem */
 .prod .ph{width:100%;height:100%;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,rgba(135,59,255,.25),transparent 60%),radial-gradient(circle at 80% 90%,rgba(0,207,255,.18),transparent 55%),#11131b;color:var(--muted);font-size:.8rem;letter-spacing:.2em;text-transform:uppercase;font-family:Montserrat,sans-serif}
-.prod .info .btn{margin-top:1rem;padding:.6rem 1.1rem;font-size:.82rem}  /* botão "Pedir pelo WhatsApp" do modelo */
+.prod .info .btn{padding:.6rem 1.1rem;font-size:.82rem}  /* botões do card do modelo */
+.prod{position:relative}
+.prod .prod-link{color:inherit;text-decoration:none}
+.prod .prod-link::after{content:"";position:absolute;inset:0}  /* card inteiro clicável */
+.prod .preco{margin-top:.5rem;font-family:Montserrat,sans-serif;font-weight:700;font-size:1.05rem;color:var(--text,#fff)}
+.prod .acoes{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+.prod .acoes .btn{position:relative;z-index:1;flex:1 1 auto;text-align:center;cursor:pointer}
 .modelos{padding-top:30px}
 
 

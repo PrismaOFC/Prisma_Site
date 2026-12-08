@@ -873,6 +873,75 @@ for (const tela of Object.keys(TELAS)) {
   });
 }
 
+// ---------- Task 3: catálogo e cards de categoria ----------
+teste('categoria: cada card mostra preço e os dois botões', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirComCarrinho(p, 'categoria.html?c=setup');
+  await p.locator('.prod').first().waitFor();
+  confere(await p.locator('.prod').count() === 4, 'cards: ' + await p.locator('.prod').count());
+  for (const card of await p.locator('.prod').all()) {
+    confere((await card.locator('.preco').textContent()).replace(/\s/g, ' ') === 'R$ 100,00', 'preço do card');
+    confere((await card.locator('a.btn-ghost, a.btn-primary').first().textContent()).trim() === 'Pedir pelo WhatsApp', 'botão WhatsApp');
+    confere((await card.locator('button.btn').textContent()).trim() === 'Adicionar ao carrinho', 'botão carrinho');
+  }
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('categoria: clicar no card abre a página do produto', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirComCarrinho(p, 'categoria.html?c=utilidades');
+  await p.locator('.prod').first().waitFor();
+  const href = await p.locator('.prod h3 a').first().getAttribute('href');
+  confere(href === 'produto.html?p=suporte-para-celular', 'href: ' + href);
+  await p.route('**/produto.html*', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>x</title>' }));
+  const caixa = await p.locator('.prod .info p').first().boundingBox();
+  await p.mouse.click(caixa.x + 5, caixa.y + 5);   // fora dos botões, no meio do card (o link cobre o card)
+  await p.waitForURL(/produto\.html\?p=suporte-para-celular/);
+});
+
+teste('categoria: Adicionar ao carrinho avisa e não navega', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirComCarrinho(p, 'categoria.html?c=utilidades');
+  await p.locator('.prod').first().waitFor();
+  await p.locator('.prod').first().locator('button.btn').click();
+  await p.locator('.toast').filter({ hasText: 'Suporte para Celular foi adicionado ao carrinho.' }).waitFor();
+  confere(p.url().includes('categoria.html'), 'navegou: ' + p.url());
+  confere(await p.evaluate(() => PRISMA_CARRINHO.contar()) === 1, 'carrinho');
+});
+
+teste('categoria: clique duplo em Adicionar conta uma só vez', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirComCarrinho(p, 'categoria.html?c=utilidades');
+  await p.locator('.prod').first().waitFor();
+  await p.locator('.prod').first().locator('button.btn').dblclick();
+  await p.locator('.toast').first().waitFor();
+  await p.waitForTimeout(300);
+  confere(await p.evaluate(() => PRISMA_CARRINHO.contar()) === 1, 'adicionou mais de uma vez');
+});
+
+teste('categoria: Destaques da página inicial apontam para o produto', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/index.html`);
+  const hrefs = await p.locator('#produtos .grid-prod a.prod').evaluateAll(l => l.map(a => a.getAttribute('href')));
+  confere(JSON.stringify(hrefs) === JSON.stringify(['produto.html?p=suporte-para-celular', 'produto.html?p=organizador-hexagonal', 'produto.html?p=vaso-geometrico', 'produto.html?p=suporte-para-headset']), 'hrefs: ' + hrefs);
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`categoria: sem rolagem lateral (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    await abrirComCarrinho(p, 'categoria.html?c=decoracao');
+    await p.locator('.prod').first().waitFor();
+    confere(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral');
+  });
+}
+
+teste('categoria: título usa o span do gradiente e nada de dados vira HTML', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/categoria.html?c=setup`);
+  await p.locator('#cat-titulo .grad').waitFor();
+  confere(await p.locator('#modelos [class*=grad]').count() === 0, 'grad nos cards');
+});
+
 // ---------- execução ----------
 (async () => {
   const filtro = process.argv[2] || '';
