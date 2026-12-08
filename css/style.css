@@ -390,3 +390,14 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .excluir-confirmar:disabled{opacity:.7;cursor:progress;transform:none}
 @keyframes dialogoEntra{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @media (max-width:560px){ .dialogo-acoes{flex-direction:column-reverse} }
+
+
+/* ---------- 18. TELAS DE ERRO (erro.html e 404.html) ------------------- */
+.erro-codigo{font:800 clamp(4.5rem,22vw,7rem)/1 Orbitron,sans-serif;letter-spacing:.04em;margin:.2rem 0 .6rem;
+  background:var(--espectro);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;color:transparent;animation:erroEspectro 8s linear infinite}
+@keyframes erroEspectro{to{background-position:200% 0}}
+.erro-acoes{display:flex;flex-direction:column;gap:.7rem;margin-top:1.4rem}
+.erro-acoes .btn{text-decoration:none}
+@media (prefers-reduced-motion:reduce){.erro-codigo{animation:none}}
+.erro h1{font-family:Montserrat,sans-serif;font-weight:700;font-size:clamp(1.35rem,5vw,1.7rem);line-height:1.25;margin-bottom:.6rem}   /* Orbitron desenha o til do "ã" como acento grave */

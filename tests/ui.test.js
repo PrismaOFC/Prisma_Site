@@ -3,8 +3,10 @@
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 
-const PORTA = 8765, BASE = `http://127.0.0.1:${PORTA}`;
+const PORTA = 8765, BASE = `http://127.0.0.1:${PORTA}/Prisma_Site`;   // mesma pasta do GitHub Pages
 const SB = 'https://tulvfysmknfffsivxhty.supabase.co';
 const CHAVE_SESSAO = 'sb-tulvfysmknfffsivxhty-auth-token';
 const TELAS = { celular: { width: 390, height: 844 }, tablet: { width: 768, height: 1024 }, desktop: { width: 1400, height: 900 } };
@@ -546,6 +548,100 @@ teste('captcha: recusa do servidor mostra aviso de robô (cadastro, entrar e esq
   await p.locator('.toast', { hasText: 'robô' }).first().waitFor();
 });
 
+// ---------- Páginas de erro ----------
+const CODIGOS_ERRO = { 400: 'Pedido inválido', 401: 'Entre para continuar', 403: 'Acesso negado', 404: 'Página não encontrada',
+  408: 'Tempo esgotado', 410: 'Esta página saiu do ar', 429: 'Calma, muitas tentativas', 500: 'Algo deu errado aqui',
+  502: 'Falha de comunicação', 503: 'Estamos em manutenção', 504: 'O servidor demorou demais' };
+
+teste('erro: cada código mostra número, título próprio e botões', async b => {
+  const p = await novaPagina(b, 'desktop');
+  const titulos = new Set();
+  for (const [cod, titulo] of Object.entries(CODIGOS_ERRO)) {
+    await p.goto(`${BASE}/erro.html?codigo=${cod}`);
+    await p.locator('#codigo').waitFor({ state: 'visible' });
+    confere((await p.textContent('#codigo')).trim() === cod, `número errado em ${cod}`);
+    const t = (await p.textContent('#titulo')).trim();
+    confere(t === titulo, `título de ${cod}: "${t}"`);
+    titulos.add(t);
+    confere((await p.textContent('#texto')).trim().length > 20, `sem texto explicativo em ${cod}`);
+    confere(await p.locator('a.btn').count() >= 1, `sem botão em ${cod}`);
+    confere((await p.title()).includes(cod), `título da aba sem ${cod}`);
+  }
+  confere(titulos.size === 11, 'títulos repetidos');
+});
+
+teste('erro: código ausente ou inválido cai no 404 (e nunca insere texto da URL)', async b => {
+  const p = await novaPagina(b, 'desktop');
+  for (const q of ['', '?codigo=999', '?codigo=abc', '?codigo=<img src=x onerror=alert(1)>', '?codigo=404%00']) {
+    await p.goto(`${BASE}/erro.html${q}`);
+    await p.locator('#codigo').waitFor({ state: 'visible' });
+    confere((await p.textContent('#codigo')).trim() === '404', 'não caiu no 404 com ' + q);
+    confere(await p.locator('main img').count() === 0, 'inseriu HTML da URL');
+  }
+});
+
+teste('erro: botões certos (401 entrar, 404 início/produtos, 5xx tentar de novo)', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/erro.html?codigo=401`);
+  confere((await p.locator('a.btn-primary').getAttribute('href')).endsWith('login.html'), '401 deveria levar ao login');
+  await p.goto(`${BASE}/erro.html?codigo=404`);
+  confere((await p.locator('a.btn-primary').getAttribute('href')).endsWith('index.html'), '404 deveria levar ao início');
+  confere((await p.locator('#acoes a, #acoes button').allTextContents()).join('|').includes('produtos'), '404 sem atalho para produtos');
+  for (const cod of [408, 429, 500, 502, 503, 504]) {
+    await p.goto(`${BASE}/erro.html?codigo=${cod}`);
+    confere(/tentar de novo/i.test(await p.locator('#acoes').textContent()), `${cod} sem "Tentar de novo"`);
+  }
+  // "Tentar de novo" volta para a página de onde a pessoa veio
+  await p.goto(`${BASE}/index.html`);
+  await p.goto(`${BASE}/erro.html?codigo=503`);
+  await p.locator('#acoes >> text=/tentar de novo/i').first().click();
+  await p.waitForURL(/index\.html/);
+});
+
+teste('erro: 404.html em endereço fundo carrega visual e aponta para a raiz do site', async b => {
+  const p = await novaPagina(b, 'desktop');
+  const html = fs.readFileSync(path.join(__dirname, '..', '404.html'), 'utf8');
+  // o GitHub Pages devolve a 404.html para qualquer endereço inexistente; simulamos isso
+  await p.route(`${BASE}/lugar/que/nao/existe`, r => r.fulfill({ status: 404, contentType: 'text/html', body: html }));
+  await p.goto(`${BASE}/lugar/que/nao/existe`);
+  await p.locator('#codigo').waitFor({ state: 'visible' });
+  confere((await p.textContent('#codigo')).trim() === '404', 'não mostrou 404');
+  confere(await p.evaluate(() => getComputedStyle(document.body).backgroundColor) === 'rgb(8, 9, 13)', 'CSS não carregou no endereço fundo');
+  const hrefs = await p.locator('a').evaluateAll(as => as.map(a => a.pathname));
+  confere(hrefs.includes('/Prisma_Site/index.html'), 'links não apontam para a raiz do site: ' + hrefs.join(','));
+  confere(!hrefs.some(h => h.startsWith('/Prisma_Site/lugar/')), 'link relativo quebrado: ' + hrefs.join(','));
+  confere(await p.locator('header img').evaluate(i => i.naturalWidth > 0), 'logo não carregou');
+});
+
+teste('erro: categoria inexistente leva ao 404 bonito', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/categoria.html?c=nao-existe`);
+  await p.waitForURL(/erro\.html\?codigo=404/);
+  await p.locator('#codigo').waitFor({ state: 'visible' });
+});
+
+teste('erro: páginas seguem a política de segurança e não geram erros no console', async b => {
+  const p = await novaPagina(b, 'desktop');
+  for (const u of ['erro.html?codigo=500', '404.html']) {
+    await p.goto(`${BASE}/${u}`); await p.waitForTimeout(400);
+    const csp = await p.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
+    confere(/default-src 'self'/.test(csp) && /object-src 'none'/.test(csp) && !/unsafe-inline/.test(csp), 'sem CSP em ' + u);
+    confere(await p.evaluate(() => document.querySelector('meta[name="robots"]')?.content) === 'noindex', 'sem noindex em ' + u);
+  }
+  confere(p.erros.length === 0, 'erros no console: ' + p.erros.join(' | '));
+});
+
+for (const tela of Object.keys(TELAS)) {
+  teste(`erro: sem rolagem lateral e tudo visível (${tela})`, async b => {
+    const p = await novaPagina(b, tela);
+    for (const cod of [404, 503, 429]) {
+      await p.goto(`${BASE}/erro.html?codigo=${cod}`); await p.waitForTimeout(300);
+      confere(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), `rolagem lateral no ${cod}`);
+      confere(await p.locator('#codigo').isVisible() && await p.locator('a.btn-primary').isVisible(), `${cod} cortado`);
+    }
+  });
+}
+
 // ---------- CSP: política de segurança de conteúdo ----------
 teste('csp: todas as páginas têm a política e nada do site é bloqueado', async b => {
   const s = JSON.parse(sessaoFalsa());
@@ -576,7 +672,10 @@ teste('csp: todas as páginas têm a política e nada do site é bloqueado', asy
 // ---------- execução ----------
 (async () => {
   const filtro = process.argv[2] || '';
-  const srv = spawn('python3', ['-m', 'http.server', String(PORTA), '--bind', '127.0.0.1'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
+  // serve o site em /Prisma_Site/ (como no GitHub Pages) para a 404.html achar seus arquivos
+  const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'prisma-srv-'));
+  fs.symlinkSync(path.join(__dirname, '..'), path.join(raiz, 'Prisma_Site'));
+  const srv = spawn('python3', ['-m', 'http.server', String(PORTA), '--bind', '127.0.0.1'], { cwd: raiz, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 700));
   const browser = await chromium.launch();
   let falhas = 0, total = 0;
