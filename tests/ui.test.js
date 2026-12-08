@@ -924,11 +924,19 @@ teste('categoria: clique duplo em Adicionar conta uma só vez', async b => {
   confere(await p.evaluate(() => PRISMA_CARRINHO.contar()) === 1, 'adicionou mais de uma vez');
 });
 
-teste('categoria: Destaques da página inicial apontam para o produto', async b => {
+teste('categoria: Destaques da página inicial levam primeiro à categoria (e dela ao produto)', async b => {
   const p = await novaPagina(b, 'desktop');
   await p.goto(`${BASE}/index.html`);
   const hrefs = await p.locator('#produtos .grid-prod a.prod').evaluateAll(l => l.map(a => a.getAttribute('href')));
-  confere(JSON.stringify(hrefs) === JSON.stringify(['produto.html?p=suporte-para-celular', 'produto.html?p=organizador-hexagonal', 'produto.html?p=vaso-geometrico', 'produto.html?p=suporte-para-headset']), 'hrefs: ' + hrefs);
+  confere(JSON.stringify(hrefs) === JSON.stringify(['categoria.html?c=utilidades', 'categoria.html?c=organizacao', 'categoria.html?c=decoracao', 'categoria.html?c=setup']), 'hrefs: ' + hrefs);
+  // cada categoria do Destaque realmente lista o produto que aparece no card
+  const CAT = { utilidades: 'suporte-para-celular', organizacao: 'organizador-hexagonal', decoracao: 'vaso-geometrico', setup: 'suporte-para-headset' };
+  for (const [c, id] of Object.entries(CAT)) {
+    await p.goto(`${BASE}/categoria.html?c=${c}`);
+    await p.locator('.prod').first().waitFor();
+    const links = await p.locator('.prod h3 a').evaluateAll(l => l.map(a => a.getAttribute('href')));
+    confere(links.includes('produto.html?p=' + id), `categoria ${c} não lista ${id}: ${links}`);
+  }
 });
 
 for (const tela of Object.keys(TELAS)) {
