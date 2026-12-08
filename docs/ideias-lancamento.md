@@ -44,3 +44,9 @@ Pesquisa feita com buscas rápidas. Fontes marcadas como "(blog)" são secundár
 26. **Backups**: exportar pedidos e clientes periodicamente e ativar backup do banco. Não pesquisado.
 
 Pendências antes do público: itens 1, 2, 4, 5, 13 e 14 são bloqueadores.
+
+## Pendências anotadas do site atual
+
+- **CEP do carrinho**: hoje só confere se tem 8 dígitos (`js/carrinho-pagina.js`) e o frete é fixo de teste (R$ 50,00).
+  1. Validar e buscar o endereço com o **ViaCEP** (liberar `viacep.com.br` no CSP `connect-src`; mostrar rua, bairro, cidade e UF; pedir número e complemento).
+  2. Frete real pelo **Melhor Envio**, chamado por uma Edge Function do Supabase (chave fora do navegador). Precisa do CEP de origem e do peso/medidas de cada produto (ou padrão por categoria).
