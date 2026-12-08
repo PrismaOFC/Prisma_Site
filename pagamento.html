@@ -1,0 +1,126 @@
+<!doctype html>
+<!--
+  PRISMA — Pagamento (pagamento.html)
+  Mostra o resumo do pedido de teste criado em carrinho.html e um link
+  de pagamento fictício. Nenhum valor é cobrado.
+  Arquivos ligados:
+    css/style.css     — visual (o mesmo da página inicial)
+    js/catalogo.js    — catálogo de categorias e produtos
+    js/carrinho.js    — carrinho (ícone no cabeçalho)
+    js/pagamento.js   — lê o pedido de teste e monta o resumo
+    js/main.js        — cabeçalho ao rolar, ano no rodapé, animação de entrada
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Página já é escura: avisa o navegador/extensões para NÃO aplicar modo escuro forçado (que acinzenta textos e linhas coloridas) -->
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://tulvfysmknfffsivxhty.supabase.co wss://tulvfysmknfffsivxhty.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>PRISMA — Pagamento</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/simbolo.png">
+
+<!-- Fontes da marca (Google Fonts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Montserrat:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- Estilo no <head>: página já aparece estilizada -->
+<link rel="stylesheet" href="css/style.css">
+
+<!-- Scripts com "defer" rodam na ordem em que aparecem; pagamento.js vem antes de main.js
+     para a animação de entrada pegar os elementos criados por ele. -->
+<script src="js/vendor/supabase.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/supabase.js" defer></script>
+<script src="js/toast.js" defer></script>
+<script src="js/auth.js" defer></script>
+<script src="js/catalogo.js" defer></script>
+<script src="js/carrinho.js" defer></script>
+<script src="js/pagamento.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body>
+
+<!-- CABEÇALHO: igual ao da categoria.html.
+     O href de "Fale conosco" (id="wa-nav") é definido por js/pagamento.js. -->
+<header id="top">
+  <nav class="wrap nav" aria-label="Principal">
+    <a href="index.html" class="logo" aria-label="PRISMA — início"><img src="assets/logo.png" alt="PRISMA"></a>
+    <ul id="menu">
+      <li><a href="index.html#categorias">Categorias</a></li>
+      <li><a href="index.html#produtos">Produtos</a></li>
+      <li><a href="index.html#personalize">Personalize</a></li>
+      <li><a href="index.html#contato">Contato</a></li>
+    </ul>
+    <div class="nav-acoes">
+      <div class="conta" id="conta"><a href="login.html" class="conta-entrar"><span>Entrar</span></a></div>
+      <a id="wa-nav" href="#" target="_blank" rel="noopener" class="btn btn-primary">Fale conosco</a>
+    </div>
+    <button type="button" class="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
+  </nav>
+</header>
+
+<main>
+  <section class="carrinho-pagina pagamento-pagina">
+    <div class="wrap">
+      <h1 class="carrinho-titulo">Pagamento</h1>
+
+      <p class="carrinho-carregando" id="pag-carregando" role="status">Carregando seu pedido…</p>
+
+      <!-- Código desconhecido, fora do formato ou snapshot inválido: nunca mostra um resumo -->
+      <div class="carrinho-aviso" id="pag-nao-encontrado" hidden>
+        <p>Pedido de teste não encontrado.</p>
+        <a class="btn btn-primary" href="carrinho.html">Voltar ao carrinho</a>
+      </div>
+
+      <div class="pag-conteudo" id="pag-resumo" hidden>
+        <p class="pag-aviso" id="pag-aviso" role="note">Pagamento de teste — nenhum valor será cobrado</p>
+
+        <section class="carrinho-resumo pag-card" aria-label="Resumo do pedido">
+          <h2>Pedido <span class="pag-codigo" id="pag-codigo"></span></h2>
+          <ul class="pag-itens" id="pag-itens"></ul>
+          <div class="res-linha" id="pag-subtotal"><span>Subtotal</span><span></span></div>
+          <div class="res-linha" id="pag-frete"><span>Frete</span><span></span></div>
+          <div class="res-linha res-total" id="pag-total"><span>Total</span><span></span></div>
+        </section>
+
+        <section class="carrinho-resumo pag-card" aria-label="Link de pagamento">
+          <h2>Link de pagamento</h2>
+          <label class="pag-rotulo" for="pag-link">Endereço deste pedido (link de teste)</label>
+          <div class="res-cep-campo pag-link-campo">
+            <input type="text" id="pag-link" readonly>
+            <button type="button" class="btn btn-ghost" id="pag-copiar">Copiar link</button>
+          </div>
+        </section>
+
+        <a class="btn btn-ghost pag-voltar" href="carrinho.html">Voltar ao carrinho</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- RODAPÉ: igual ao da página inicial (ano preenchido por js/main.js) -->
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <img src="assets/logo.png" alt="PRISMA">
+        <div class="slogan">Tecnologia que ganha forma.</div>
+      </div>
+      <ul>
+        <li><a href="index.html#categorias">Categorias</a></li>
+        <li><a href="index.html#produtos">Produtos</a></li>
+        <li><a href="index.html#personalize">Personalize</a></li>
+        <li><a href="index.html#contato">Contato</a></li>
+      </ul>
+    </div>
+    <p class="copy">© <span id="ano"></span> PRISMA. Todos os direitos reservados.</p>
+  </div>
+</footer>
+
+</body>
+</html>

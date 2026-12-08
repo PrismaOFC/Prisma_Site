@@ -5,7 +5,8 @@
   da URL: categoria.html?c=utilidades | organizacao | decoracao | setup
   Arquivos ligados:
     css/style.css     — visual (o mesmo da página inicial)
-    js/categoria.js   — dados dos modelos; preenche os elementos com id abaixo
+    js/catalogo.js    — catálogo de categorias e produtos
+    js/categoria.js   — monta a página com o catálogo; preenche os elementos com id abaixo
     js/main.js        — cabeçalho ao rolar, ano no rodapé, animação de entrada
 -->
 <html lang="pt-BR">
@@ -29,13 +30,16 @@
 <link rel="stylesheet" href="css/style.css">
 
 <!-- Scripts com "defer" rodam na ordem em que aparecem:
-     1º categoria.js cria os cards; 2º main.js liga a animação neles. -->
+     1º catalogo.js (dados); 2º categoria.js cria os cards; 3º main.js liga a animação neles.
+     O carrinho.js e o toast.js carregam depois, mas só são usados quando alguém clica. -->
+<script src="js/catalogo.js" defer></script>
 <script src="js/categoria.js" defer></script>
 <script src="js/vendor/supabase.js" defer></script>
 <script src="js/config.js" defer></script>
 <script src="js/supabase.js" defer></script>
 <script src="js/toast.js" defer></script>
 <script src="js/auth.js" defer></script>
+<script src="js/carrinho.js" defer></script>
 <script src="js/main.js" defer></script>
 </head>
 <body>

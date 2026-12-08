@@ -100,7 +100,13 @@
       }
     });
   }
-  const irParaSite = () => setTimeout(() => location.assign('index.html'), 900);
+  // Depois de entrar, volta para a página que mandou a pessoa ao login (?volta=carrinho.html).
+  // Só nome de arquivo .html da própria pasta (menos o próprio login); qualquer outra coisa vai para o início.
+  const destino = (() => {
+    const v = new URLSearchParams(location.search).get('volta');
+    return v && /^[a-z0-9-]+\.html$/.test(v) && v !== 'login.html' ? v : 'index.html';
+  })();
+  const irParaSite = () => setTimeout(() => location.assign(destino), 900);
 
   // ---------- ENTRAR ----------
   aoEnviar($('form-entrar'), 'Entrando…', async () => {

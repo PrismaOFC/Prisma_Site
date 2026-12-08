@@ -1,91 +1,77 @@
 /* =====================================================================
    PRISMA — Página de categoria (categoria.html)
    Lê a categoria da URL (ex.: categoria.html?c=setup), preenche título,
-   descrição e a grade de modelos, e monta os links de WhatsApp.
-   Os cards de Destaques em index.html apontam para cá.
-   Precisa ser carregado ANTES de js/main.js (ver comentário lá).
+   descrição e a grade de modelos. Os dados vêm de js/catalogo.js
+   (para editar produtos, mexa só lá).
+   Precisa ser carregado DEPOIS de js/catalogo.js e ANTES de js/main.js.
    ===================================================================== */
+const CAT = window.PRISMA_CATALOGO;
 
-/* ---------- DADOS DAS CATEGORIAS --------------------------------------
-   Para editar modelos, mexa só aqui.
-   - A chave (utilidades, organizacao...) é o valor de ?c= na URL.
-   - titulo aceita HTML (o <span class="grad"> deixa o trecho em gradiente).
-   - img: caminho da foto em assets/, ou null para mostrar "Foto em breve". */
-const CATEGORIAS = {
-  utilidades: {
-    tag: 'Utilidades', titulo: 'Utilidades para a sua <span class="grad">rotina.</span>',
-    desc: 'Suportes e acessórios práticos que deixam o dia a dia mais simples.',
-    modelos: [
-      {nome: 'Suporte para Celular', desc: 'Ângulo ideal para chamadas, vídeos e home office.', img: 'assets/suporte-celular.jpg'},
-      {nome: 'Suporte para Tablet', desc: 'Base estável para leitura, receitas e estudos.', img: null},
-      {nome: 'Porta-chaves de Parede', desc: 'Chaves sempre no lugar, com visual limpo.', img: null},
-      {nome: 'Gancho Multiuso', desc: 'Para bolsas, fones e cabos — fixação simples.', img: null}
-    ]
-  },
-  organizacao: {
-    tag: 'Organização', titulo: 'Tudo no lugar, <span class="grad">com estilo.</span>',
-    desc: 'Organizadores modulares para mesa, escritório e casa.',
-    modelos: [
-      {nome: 'Organizador Hexagonal', desc: 'Canetas, clipes e planta no mesmo módulo.', img: 'assets/porta-canetas.jpg'},
-      {nome: 'Porta-cartões', desc: 'Cartões de visita sempre à mão.', img: null},
-      {nome: 'Organizador de Cabos', desc: 'Fim da bagunça de fios na mesa.', img: null},
-      {nome: 'Caixa Modular', desc: 'Encaixe quantas quiser e monte seu sistema.', img: null}
-    ]
-  },
-  decoracao: {
-    tag: 'Decoração', titulo: 'Objetos que <span class="grad">transformam ambientes.</span>',
-    desc: 'Peças geométricas que brincam com luz, forma e cor.',
-    modelos: [
-      {nome: 'Vaso Geométrico', desc: 'Facetas que brincam com a luz do ambiente.', img: 'assets/vaso.jpg'},
-      {nome: 'Luminária Facetada', desc: 'Luz suave projetada em padrões geométricos.', img: null},
-      {nome: 'Porta-velas', desc: 'Clima aconchegante com toque moderno.', img: null},
-      {nome: 'Escultura Low-poly', desc: 'Arte em 3D para estante e mesa.', img: null}
-    ]
-  },
-  setup: {
-    tag: 'Setup', titulo: 'Seu setup, <span class="grad">no próximo nível.</span>',
-    desc: 'Acessórios para gamers, criadores e home office.',
-    modelos: [
-      {nome: 'Suporte para Headset', desc: 'Base firme e visual limpo para o seu setup.', img: 'assets/suporte-headset.jpg'},
-      {nome: 'Suporte para Controle', desc: 'Controles organizados e à vista.', img: null},
-      {nome: 'Apoio para Notebook', desc: 'Altura ideal e melhor ventilação.', img: null},
-      {nome: 'Suporte para Microfone', desc: 'Microfone estável e bem posicionado.', img: null}
-    ]
-  }
-};
-
-/* ---------- WHATSAPP --------------------------------------------------
-   Monta o link do WhatsApp com a mensagem já escrita.
-   O número fica só aqui; para trocar, altere "phone=". */
-const wa = txt => 'https://wa.me/5511967429055?text=' + encodeURIComponent(txt);
-
-/* ---------- MONTAGEM DA PÁGINA ----------------------------------------
-   Pega ?c= da URL. Só aceita chaves que existem em CATEGORIAS;
-   qualquer outro valor volta para os Destaques da página inicial. */
 const chave = new URLSearchParams(location.search).get('c');
-const cat = Object.hasOwn(CATEGORIAS, chave) ? CATEGORIAS[chave] : null;
+const cat = Object.hasOwn(CAT.categorias, chave) ? CAT.categorias[chave] : null;
+
+// Cria um elemento com classe e texto (sempre como texto, nunca como HTML).
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+// Um card .prod por produto: foto, nome (link para a página do produto),
+// preço e dois botões (WhatsApp e carrinho).
+function montarCard(p) {
+  const card = el('article', 'prod rv');
+
+  const img = el('div', 'img');
+  if (p.fotos.length) {
+    const foto = document.createElement('img');
+    foto.src = p.fotos[0]; foto.alt = p.nome; foto.loading = 'lazy';
+    img.append(foto);
+  } else {
+    img.append(el('div', 'ph', 'Foto em breve'));
+  }
+
+  const info = el('div', 'info');
+  const titulo = el('h3');
+  const link = el('a', 'prod-link', p.nome);
+  link.href = 'produto.html?p=' + encodeURIComponent(p.id);   // o ::after do link cobre o card inteiro
+  titulo.append(link);
+
+  const acoes = el('div', 'acoes');
+  const zap = el('a', 'btn btn-ghost', 'Pedir pelo WhatsApp');
+  zap.href = CAT.wa(`Olá, PRISMA! Tenho interesse no modelo "${p.nome}" (${cat.tag}). Pode me passar mais informações?`);
+  zap.target = '_blank'; zap.rel = 'noopener';
+
+  const add = el('button', 'btn btn-primary', 'Adicionar ao carrinho');
+  add.type = 'button';
+  add.addEventListener('click', async () => {
+    if (add.disabled) return;
+    add.disabled = true;   // desligado enquanto o pedido roda (e um instante depois)
+    try {
+      if (await window.PRISMA_CARRINHO.adicionar(p.id, 1)) window.toast(`${p.nome} foi adicionado ao carrinho.`, 'sucesso');
+    } catch {
+      window.toast('Não foi possível atualizar o carrinho. Tente de novo.', 'erro');
+    } finally { setTimeout(() => { add.disabled = false; }, 400); }   // pequena pausa: cliques duplos não somam duas vezes
+  });
+  acoes.append(zap, add);
+
+  info.append(el('span', 'tag', cat.tag), titulo, el('p', '', p.desc), el('p', 'preco', CAT.formatarPreco(p.preco)), acoes);
+  card.append(img, info);
+  return card;
+}
 
 if (!cat) {
   location.replace('erro.html?codigo=404');
 } else {
-  // Título da aba e cabeçalho da página
   document.title = 'PRISMA — ' + cat.tag;
   document.getElementById('cat-tag').textContent = cat.tag;
-  document.getElementById('cat-titulo').innerHTML = cat.titulo;
+  document.getElementById('cat-titulo').innerHTML = cat.titulo;   // fixo do código (único HTML permitido)
   document.getElementById('cat-desc').textContent = cat.desc;
 
   // Botões de WhatsApp do menu e do bloco final
-  document.getElementById('wa-nav').href = wa('Olá, PRISMA! Vim pelo site e gostaria de falar com vocês.');
-  document.getElementById('wa-cta').href = wa(`Olá, PRISMA! Vi a categoria ${cat.tag} no site e gostaria de um orçamento.`);
+  document.getElementById('wa-nav').href = CAT.wa('Olá, PRISMA! Vim pelo site e gostaria de falar com vocês.');
+  document.getElementById('wa-cta').href = CAT.wa(`Olá, PRISMA! Vi a categoria ${cat.tag} no site e gostaria de um orçamento.`);
 
-  // Um card .prod por modelo (mesmo visual e animação dos Destaques),
-  // cada um com seu botão de WhatsApp citando o nome do modelo.
-  document.getElementById('modelos').innerHTML = cat.modelos.map(m => `
-    <article class="prod rv">
-      <div class="img">${m.img ? `<img src="${m.img}" alt="${m.nome}" loading="lazy">` : '<div class="ph">Foto em breve</div>'}</div>
-      <div class="info">
-        <span class="tag">${cat.tag}</span><h3>${m.nome}</h3><p>${m.desc}</p>
-        <a href="${wa(`Olá, PRISMA! Tenho interesse no modelo "${m.nome}" (${cat.tag}). Pode me passar mais informações?`)}" target="_blank" rel="noopener" class="btn btn-primary">Pedir pelo WhatsApp</a>
-      </div>
-    </article>`).join('');
+  document.getElementById('modelos').append(...CAT.daCategoria(chave).map(montarCard));
 }
