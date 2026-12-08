@@ -10,21 +10,23 @@
 
   // Se a pessoa já tinha itens no carrinho, oferece abrir o carrinho (js/carrinho.js soma os
   // itens do navegador à conta recém-confirmada).
-  function verCarrinho() {
-    if (!window.PRISMA_CARRINHO || $('ver-carrinho')) return;
-    window.PRISMA_CARRINHO.contar().then(n => {
-      if (!(n > 0) || $('ver-carrinho')) return;
-      const a = document.createElement('a');
+  function mostrarBotao() {
+    if ($('ver-carrinho')) return;
+    const a = document.createElement('a');
       a.id = 'ver-carrinho'; a.className = 'btn btn-ghost btn-largo'; a.href = 'carrinho.html';
       a.textContent = 'Ver meu carrinho';
-      $('estado-ok').appendChild(a);
-    }).catch(() => {});
+    $('estado-ok').appendChild(a);
   }
+  function verCarrinho() {
+    if (!window.PRISMA_CARRINHO) return;
+    window.PRISMA_CARRINHO.contar().then(n => { if (n > 0) mostrarBotao(); }).catch(() => {});
+  }
+  // A soma do carrinho do navegador à conta avisa o total por este evento (sem timers)
+  document.addEventListener('prisma:carrinho', e => { if (e.detail && e.detail.total > 0) mostrarBotao(); });
 
   mostrar('estado-ok');   // mostra já; se o login pelo link falhar, troca pelo aviso
   window.sb.auth.getSession().then(({ data, error }) => {
     if (error || !data || !data.session) return mostrar('estado-erro');
     verCarrinho();
-    setTimeout(verCarrinho, 1500);   // o carrinho do navegador pode estar sendo somado à conta agora; confere de novo
   }).catch(() => mostrar('estado-erro'));
 })();

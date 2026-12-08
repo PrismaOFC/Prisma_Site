@@ -164,6 +164,8 @@
       } catch { falhou = true; }
       if (falhou) { avisar(MSG_FALHA_SOMAR, 'erro'); return; }
       gravarLocal([]);
+      // Avisa o total já somado (quem está na página, como a de "Conta criada", reage ao evento)
+      try { anunciar(somar(await lerServidor())); } catch { /* o ícone se atualiza na próxima releitura */ }
     }).finally(() => { mesclando = null; });
     return mesclando;
   }

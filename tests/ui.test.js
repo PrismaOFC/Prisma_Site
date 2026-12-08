@@ -650,7 +650,7 @@ teste('csp: todas as páginas têm a política e nada do site é bloqueado', asy
     rotas: { '/auth/v1/user': json(200, s.user) } });
   const violacoes = [];
   p.on('console', m => { if (/Content Security Policy/i.test(m.text())) violacoes.push(m.text()); });
-  for (const u of ['index.html', 'categoria.html?c=setup', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
+  for (const u of ['index.html', 'categoria.html?c=setup', 'carrinho.html', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
     await p.goto(`${BASE}/${u}`); await p.waitForTimeout(500);
     const csp = await p.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
     confere(/default-src 'self'/.test(csp) && /script-src 'self'/.test(csp) && /object-src 'none'/.test(csp), 'sem CSP em ' + u);
@@ -1243,6 +1243,32 @@ teste('checkout: sem erros no console e sem CSP violada', async b => {
   await abrirCarrinho(p, [{ id: SUP, quantidade: 1 }]);
   await calcularFrete(p);
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('checkout: "Ver meu carrinho" aparece após a soma, mesmo com carrinho_somar lento (800 ms)', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const sv = servidorCarrinho();
+  const lenta = sv.rotas['/rpc/carrinho_somar'];
+  sv.rotas['/rpc/carrinho_somar'] = async r => { await new Promise(x => setTimeout(x, 800)); return lenta(r); };
+  const p = await novaPagina(b, 'desktop', { rotas: { '/auth/v1/user': json(200, s.user), ...sv.rotas } });
+  await p.goto(`${BASE}/index.html`);
+  await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [CHAVE_CARRINHO, [{ id: SUP, quantidade: 1 }]]);
+  await p.goto(`${BASE}/email-confirmado.html#access_token=${s.access_token}&refresh_token=r&expires_in=3600&token_type=bearer&type=signup`);
+  await p.locator('#estado-ok a[href="carrinho.html"]').waitFor({ state: 'visible' });
+  confere(sv.somar.length === 1, 'somou');
+});
+
+teste('carrinho: soma bem-sucedida no login dispara prisma:carrinho com o total somado', async b => {
+  const sv = servidorCarrinho([{ produto: VASO, quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await p.goto(`${BASE}/index.html`);
+  await p.evaluate(([k, v]) => { localStorage.setItem(k, JSON.stringify(v)); window.__ev = []; }, [CHAVE_CARRINHO, [{ id: SUP, quantidade: 3 }]]);
+  await p.addInitScript(() => { window.__ev = []; document.addEventListener('prisma:carrinho', e => window.__ev.push(e.detail.total)); });
+  await p.reload();
+  await p.waitForFunction(() => window.__ev.includes(5));
+  confere(sv.somar.length === 1, 'não somou');
+  confere(await p.evaluate(() => PRISMA_CARRINHO.contar()) === 5, 'total somado');
+  confere(await qtdIcone(p) === '5', 'ícone');
 });
 
 // ---------- execução ----------
