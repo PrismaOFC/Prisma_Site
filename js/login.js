@@ -81,7 +81,8 @@
   ligarRequisitos('cad-senha', 'requisitos-senha');
 
   // envio com trava contra duplo clique
-  function aoEnviar(form, rotulo, fn) {
+  const captcha = window.PRISMA_CAPTCHA;
+  function aoEnviar(form, rotulo, fn, acaoCaptcha) {
     const botao = form.querySelector('button[type=submit]');
     const original = botao.textContent;
     form.addEventListener('submit', async e => {
@@ -93,6 +94,7 @@
       try { await fn(); }
       catch { toast('Não foi possível conectar. Verifique sua internet e tente de novo.', 'erro'); }
       finally {
+        if (acaoCaptcha) captcha.reiniciar(acaoCaptcha);   // token só vale uma vez
         delete form.dataset.enviando;
         botao.disabled = false; botao.textContent = original; botao.removeAttribute('aria-busy');
       }
@@ -105,7 +107,7 @@
     const r = await fetch(`${window.PRISMA_SUPABASE.url}/functions/v1/entrar`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave },
-      body: JSON.stringify({ identificador: $('ent-id').value.trim(), senha: $('ent-senha').value }),
+      body: JSON.stringify({ identificador: $('ent-id').value.trim(), senha: $('ent-senha').value, captcha: await captcha.token('login') }),
     });
     const corpo = await r.json().catch(() => ({}));
     if (!r.ok || !corpo.access_token) {
@@ -117,7 +119,7 @@
     if (error) { toast('Não foi possível entrar agora. Tente de novo.', 'erro'); return; }
     toast('Bem-vindo de volta!', 'sucesso');
     irParaSite();
-  });
+  }, 'login');
 
   // ---------- CRIAR CONTA ----------
   aoEnviar($('form-cadastro'), 'Criando conta…', async () => {
@@ -136,10 +138,11 @@
 
     const { data, error } = await sb.auth.signUp({
       email, password: senha,
-      options: { data: { nome, usuario }, emailRedirectTo: pasta + 'email-confirmado.html' },
+      options: { data: { nome, usuario }, emailRedirectTo: pasta + 'email-confirmado.html', captchaToken: await captcha.token('signup') },
     });
     if (error) {
-      if (/database error|already|registered/i.test(error.message)) toast('Esse nome de usuário ou e-mail já está em uso.', 'erro');
+      if (captcha.ehErroCaptcha(error)) toast(captcha.AVISO, 'erro');
+      else if (/database error|already|registered/i.test(error.message)) toast('Esse nome de usuário ou e-mail já está em uso.', 'erro');
       else if (/password/i.test(error.message)) toast('Senha muito fraca. Use uma senha mais forte.', 'erro');
       else if (error.status === 429) toast('Muitas tentativas. Tente de novo em alguns minutos.', 'erro');
       else toast('Não foi possível criar a conta. Tente de novo.', 'erro');
@@ -152,14 +155,16 @@
     $('confira-email').textContent = email;
     mostrar('confira');
     toast('Conta criada! Confirme pelo link que enviamos ao seu e-mail.', 'sucesso');
-  });
+  }, 'signup');
 
   // ---------- ESQUECI A SENHA ----------
   aoEnviar($('form-esqueci'), 'Enviando…', async () => {
-    await sb.auth.resetPasswordForEmail($('esq-email').value.trim().toLowerCase(), { redirectTo: pasta + 'redefinir-senha.html' });
+    const { error } = await sb.auth.resetPasswordForEmail($('esq-email').value.trim().toLowerCase(),
+      { redirectTo: pasta + 'redefinir-senha.html', captchaToken: await captcha.token('recover') });
+    if (captcha.ehErroCaptcha(error)) { toast(captcha.AVISO, 'erro'); return; }
     toast('Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha.', 'info');
     mostrar('entrar');
-  });
+  }, 'recover');
 
   // ---------- estado inicial ----------
   mostrar(hashInicial === '#criar' ? 'criar' : hashInicial === '#esqueci' ? 'esqueci' : 'entrar');

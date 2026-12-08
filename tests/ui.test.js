@@ -12,6 +12,18 @@ const testes = [];
 const teste = (nome, fn) => testes.push({ nome, fn });
 const confere = (cond, msg) => { if (!cond) throw new Error(msg); };
 
+// Turnstile falso: entrega o token "tok-<ação>" e chama o onload pedido na URL do script
+const TURNSTILE_FALSO = `(() => {
+  const ws = [];
+  window.turnstile = {
+    render(el, o) { ws.push(o); el.dataset.renderizado = o.action; return String(ws.length - 1); },
+    getResponse(id) { return 'tok-' + ws[+id].action; },
+    reset(id) { window.__resetCaptcha && window.__resetCaptcha(); },
+  };
+  const cb = new URL(document.currentScript.src).searchParams.get('onload');
+  if (cb && window[cb]) window[cb]();
+})();`;
+
 // Sessão falsa (não expira) para simular alguém logado
 function sessaoFalsa() {
   const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -39,6 +51,9 @@ async function novaPagina(browser, tela, { sessao, perfil, rotas = {} } = {}) {
     if (url.includes('/auth/v1/logout')) return route.fulfill({ status: 204, body: '' });
     return route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"no"}' });
   });
+  page.captchaResets = 0;
+  await page.exposeFunction('__resetCaptcha', () => { page.captchaResets++; });
+  await page.route('https://challenges.cloudflare.com/**', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: TURNSTILE_FALSO }));
   if (sessao) await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [CHAVE_SESSAO, sessao]);
   return page;
 }
@@ -474,6 +489,62 @@ for (const tela of Object.keys(TELAS)) {
     }
   });
 }
+
+// ---------- CAPTCHA (Cloudflare Turnstile) ----------
+teste('captcha: os 3 formulários mostram o Turnstile com a ação certa', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/login.html`);
+  for (const [form, acao] of [['form-entrar', 'login'], ['form-cadastro', 'signup'], ['form-esqueci', 'recover']]) {
+    await p.locator(`#${form} .captcha[data-renderizado="${acao}"]`).waitFor({ state: 'attached' });
+  }
+});
+
+teste('captcha: entrar envia o token para a função entrar e renova o captcha', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  let corpo = null;
+  const p = await novaPagina(b, 'desktop', { perfil: { usuario: 'ana.silva', nome: 'Ana Silva' }, rotas: {
+    '/functions/v1/entrar': async route => { corpo = route.request().postDataJSON(); return { status: 200, contentType: 'application/json', body: JSON.stringify({ access_token: s.access_token, refresh_token: 'r' }) }; },
+    '/auth/v1/user': json(200, s.user) } });
+  await p.goto(`${BASE}/login.html`);
+  await p.fill('#ent-id', 'ana.silva'); await p.fill('#ent-senha', 'Senha!123');
+  await p.click('#form-entrar button[type=submit]');
+  await p.waitForURL(/index\.html/);
+  confere(corpo && corpo.captcha === 'tok-login', 'token não foi enviado: ' + JSON.stringify(corpo));
+});
+
+teste('captcha: cadastro e esqueci a senha enviam o token ao Supabase', async b => {
+  const corpos = {};
+  const guardar = (nome, resp) => async route => { corpos[nome] = route.request().postDataJSON(); return resp; };
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+    '/auth/v1/signup': guardar('signup', { status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) }),
+    '/auth/v1/recover': guardar('recover', { status: 200, contentType: 'application/json', body: '{}' }) } });
+  await preencherCadastro(p);
+  await p.click('#form-cadastro button[type=submit]');
+  await p.locator('#painel-confira').waitFor({ state: 'visible' });
+  confere(corpos.signup?.gotrue_meta_security?.captcha_token === 'tok-signup', 'cadastro sem token: ' + JSON.stringify(corpos.signup));
+  await p.goto("about:blank"); await p.goto(`${BASE}/login.html#esqueci`);
+  await p.fill('#esq-email', 'ana@x.com'); await p.click('#form-esqueci button[type=submit]');
+  await p.locator('.toast', { hasText: 'Se existir' }).waitFor();
+  confere(corpos.recover?.gotrue_meta_security?.captcha_token === 'tok-recover', 'recuperação sem token: ' + JSON.stringify(corpos.recover));
+  confere(p.captchaResets >= 2, 'captcha não foi renovado depois do envio: ' + p.captchaResets);
+});
+
+teste('captcha: recusa do servidor mostra aviso de robô (cadastro, entrar e esqueci)', async b => {
+  const recusa = json(400, { code: 'captcha_failed', error_code: 'captcha_failed', msg: 'captcha protection: request disallowed (invalid-input-response)' });
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true), '/auth/v1/signup': recusa, '/auth/v1/recover': recusa,
+    '/functions/v1/entrar': json(400, { erro: 'Não foi possível confirmar que você não é um robô. Tente de novo.' }) } });
+  await preencherCadastro(p);
+  await p.click('#form-cadastro button[type=submit]');
+  await p.locator('.toast', { hasText: 'robô' }).first().waitFor();
+  await p.goto("about:blank"); await p.goto(`${BASE}/login.html#esqueci`);
+  await p.fill('#esq-email', 'ana@x.com'); await p.click('#form-esqueci button[type=submit]');
+  await p.locator('.toast', { hasText: 'robô' }).first().waitFor();
+  confere(!(await textoToasts(p)).includes('Se existir'), 'mostrou sucesso mesmo recusado');
+  await p.goto(`${BASE}/login.html`);
+  await p.fill('#ent-id', 'ana.silva'); await p.fill('#ent-senha', 'Senha!123');
+  await p.click('#form-entrar button[type=submit]');
+  await p.locator('.toast', { hasText: 'robô' }).first().waitFor();
+});
 
 // ---------- CSP: política de segurança de conteúdo ----------
 teste('csp: todas as páginas têm a política e nada do site é bloqueado', async b => {
