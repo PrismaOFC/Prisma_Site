@@ -75,6 +75,8 @@ if (!prod) {
     add.disabled = true;   // desligado enquanto o pedido roda (e um instante depois)
     try {
       if (await window.PRISMA_CARRINHO.adicionar(prod.id, 1)) window.toast(`${prod.nome} foi adicionado ao carrinho.`, 'sucesso');
+    } catch {
+      window.toast('Não foi possível atualizar o carrinho. Tente de novo.', 'erro');
     } finally { setTimeout(() => { add.disabled = false; }, 400); }   // pausa: cliques duplos não somam duas vezes
   });
 

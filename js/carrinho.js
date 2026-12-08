@@ -14,6 +14,8 @@
      await PRISMA_CARRINHO.remover(id)
      await PRISMA_CARRINHO.contar()         → soma das quantidades
    Depois de cada mudança: document dispara CustomEvent('prisma:carrinho', {detail: {total}}).
+   Ao sair ou entrar na conta o evento leva também motivo: 'sair' | 'entrar' (a página do
+   carrinho se redesenha). Ao sair, o frete e os pedidos de teste desta aba são apagados.
    ===================================================================== */
 (function () {
   const CHAVE = 'prisma-carrinho';
@@ -88,8 +90,9 @@
     return r;
   }
 
-  function anunciar(total) {
-    document.dispatchEvent(new CustomEvent('prisma:carrinho', { detail: { total } }));
+  function anunciar(total, motivo) {
+    const detail = motivo ? { total, motivo } : { total };
+    document.dispatchEvent(new CustomEvent('prisma:carrinho', { detail }));
   }
 
   // Grava a nova quantidade de um produto (0 remove) e anuncia o total.
@@ -101,7 +104,9 @@
       pos >= 0 ? nova.splice(pos, 0, { id, quantidade: qtd }) : nova.push({ id, quantidade: qtd });
     }
     if (contaAberta) {
-      const { error } = await window.sb.rpc('carrinho_definir', { p_produto: id, p_quantidade: qtd });
+      let error;
+      try { ({ error } = await window.sb.rpc('carrinho_definir', { p_produto: id, p_quantidade: qtd })); }
+      catch (e) { error = e || true; }   // rede caiu: mesmo aviso de falha, sem rejeitar
       if (error) {
         avisarErroServidor(error);
         anunciar(somar(atual));
@@ -154,20 +159,52 @@
   const contar = async () => somar(await itens());
 
   // ---------- entrar na conta: soma o carrinho do visitante ----------
+  // Várias abas abertas recebem o mesmo "entrou" (o supabase-js avisa todas). Para não somar
+  // duas vezes:
+  // - com navigator.locks: uma aba por vez, relendo o navegador dentro da trava; o navegador
+  //   só é limpo depois que o Supabase confirma (a próxima aba já o encontra vazio);
+  // - sem navigator.locks: os itens saem do navegador ANTES da chamada (a outra aba já não os
+  //   vê) e voltam se a soma falhar, junto com o que tiver sido gravado nesse meio-tempo.
+  async function somarNaConta(locais) {
+    try {
+      const { error } = await window.sb.rpc('carrinho_somar',
+        { p_itens: locais.map(i => ({ produto: i.id, quantidade: i.quantidade })) });
+      return !error;
+    } catch { return false; }
+  }
+  // Devolve ao navegador itens que não foram somados, juntando com os que estão lá agora.
+  function devolverLocal(locais) {
+    const juntos = locais.map(i => ({ ...i }));
+    for (const n of lerLocal()) {
+      const e = juntos.find(i => i.id === n.id);
+      if (e) e.quantidade = Math.min(e.quantidade + n.quantidade, MAX_QTD); else juntos.push(n);
+    }
+    gravarLocal(juntos);
+  }
+  // Devolve true se somou algo na conta.
+  async function mesclarAgora() {
+    if (!(await logado())) return false;
+    const travas = navigator.locks;
+    if (travas && typeof travas.request === 'function') {
+      return travas.request('prisma-carrinho-somar', async () => {
+        const locais = lerLocal();
+        if (!locais.length) return false;
+        if (!(await somarNaConta(locais))) { avisar(MSG_FALHA_SOMAR, 'erro'); return false; }
+        gravarLocal([]);
+        return true;
+      });
+    }
+    const locais = lerLocal();
+    if (!locais.length) return false;
+    gravarLocal([]);   // lido e apagado no mesmo instante: nenhuma outra aba lê no meio
+    if (!(await somarNaConta(locais))) { devolverLocal(locais); avisar(MSG_FALHA_SOMAR, 'erro'); return false; }
+    return true;
+  }
   let mesclando = null;
   function mesclar() {
     if (mesclando) return mesclando;   // login e carregamento ao mesmo tempo: soma uma vez só
     mesclando = emFila(async () => {
-      const locais = lerLocal();
-      if (!locais.length || !(await logado())) return;
-      let falhou;
-      try {
-        const { error } = await window.sb.rpc('carrinho_somar',
-          { p_itens: locais.map(i => ({ produto: i.id, quantidade: i.quantidade })) });
-        falhou = !!error;
-      } catch { falhou = true; }
-      if (falhou) { avisar(MSG_FALHA_SOMAR, 'erro'); return; }
-      gravarLocal([]);
+      if (!(await mesclarAgora())) return;
       // Avisa o total já somado (quem está na página, como a de "Conta criada", reage ao evento)
       try { anunciar(somar(await lerServidor())); } catch { /* o ícone se atualiza na próxima releitura */ }
     }).finally(() => { mesclando = null; });
@@ -205,6 +242,23 @@
     try { total = await contar(); } catch { return; }   // servidor fora do ar: mantém o que está
     if (meu === pedido) mostrar(total);
   }
+  // Ao entrar: relê e avisa a página (que se redesenha), mesmo sem nada a somar.
+  async function aoEntrar() {
+    await mesclar();
+    let total;
+    try { total = await contar(); } catch { return; }   // servidor fora do ar: mantém o que está
+    anunciar(total, 'entrar');
+  }
+  // Ao sair: CEP, frete e pedidos de teste desta aba somem; volta o carrinho do visitante.
+  function aoSair() {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k === 'prisma-frete' || (k && k.startsWith('prisma-pedido-'))) sessionStorage.removeItem(k);
+      }
+    } catch { /* sem armazenamento: nada guardado */ }
+    anunciar(somar(lerLocal()), 'sair');
+  }
 
   window.PRISMA_CARRINHO = Object.freeze({ itens, adicionar, definir, remover, contar });
 
@@ -224,8 +278,8 @@
   if (window.sb) {
     window.sb.auth.onAuthStateChange(evento => {
       // setTimeout: não chamar o Supabase de dentro do aviso de login (pode travar o supabase-js)
-      if (evento === 'SIGNED_IN') setTimeout(() => mesclar().then(atualizarIcone));
-      if (evento === 'SIGNED_OUT') setTimeout(atualizarIcone);
+      if (evento === 'SIGNED_IN') setTimeout(aoEntrar);
+      if (evento === 'SIGNED_OUT') setTimeout(aoSair);
     });
   }
 })();

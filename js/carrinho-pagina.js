@@ -208,14 +208,25 @@
     pagar.disabled = !frete;
   });
 
+  // Saiu da conta: o CEP e o frete somem da tela (js/carrinho.js já os apagou da aba).
+  function limparFrete() {
+    frete = null;
+    campo.value = '';
+    erroCep('');
+    desenharResumo();
+  }
+
   // Mudança que não veio desta tela (soma ao entrar, outra aba): redesenha se o total mudou.
+  // Ao entrar ou sair da conta redesenha sempre (o carrinho passa a ser outro).
   // Durante uma ação da própria tela (+/−/remover) ela mesma redesenha ao terminar.
   document.addEventListener('prisma:carrinho', e => {
-    if (ocupado || !e.detail) return;
+    if (!e.detail) return;
+    if (e.detail.motivo === 'sair') limparFrete();
+    if (ocupado) return;
     const atual = lista.reduce((t, i) => t + i.quantidade, 0);
-    if (e.detail.total !== atual) carregar();
+    if (e.detail.motivo || e.detail.total !== atual) carregar();
   });
-  addEventListener('storage', () => { if (!ocupado) carregar(); });
+  addEventListener('storage', e => { if (!ocupado && (e.key === 'prisma-carrinho' || e.key === null)) carregar(); });
 
   $('carrinho-tentar').addEventListener('click', () => { estado('carregando'); carregar(); });
 

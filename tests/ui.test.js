@@ -42,6 +42,16 @@ async function novaPagina(browser, tela, { sessao, perfil, rotas = {} } = {}) {
   page.erros = [];
   page.on('pageerror', e => page.erros.push(e.message));
   page.on('console', m => { if (m.type() === 'error') page.erros.push(m.text()); });
+  await rotearSupabase(page, { perfil, rotas });
+  page.captchaResets = 0;
+  await page.exposeFunction('__resetCaptcha', () => { page.captchaResets++; });
+  await page.route('https://challenges.cloudflare.com/**', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: TURNSTILE_FALSO }));
+  if (sessao) await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [CHAVE_SESSAO, sessao]);
+  return page;
+}
+
+// Supabase simulado numa página (também usado para abrir uma segunda aba no mesmo navegador)
+async function rotearSupabase(page, { perfil, rotas = {} } = {}) {
   page.chamadas = [];
   await page.route(`${SB}/**`, async route => {
     const url = route.request().url();
@@ -54,11 +64,6 @@ async function novaPagina(browser, tela, { sessao, perfil, rotas = {} } = {}) {
     if (url.includes('/rpc/carrinho_listar')) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });   // carrinho vazio na conta
     return route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"no"}' });
   });
-  page.captchaResets = 0;
-  await page.exposeFunction('__resetCaptcha', () => { page.captchaResets++; });
-  await page.route('https://challenges.cloudflare.com/**', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: TURNSTILE_FALSO }));
-  if (sessao) await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [CHAVE_SESSAO, sessao]);
-  return page;
 }
 
 // ---------- Task 4: toast e cabeçalho ----------
@@ -1374,6 +1379,178 @@ for (const tela of Object.keys(TELAS)) {
     confere(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral');
   });
 }
+
+// ---------- Revisão final: sair/entrar, várias abas, volta, falhas ----------
+async function sairPeloMenu(p) {
+  await p.locator('.conta-avatar').click();
+  await p.locator('.conta-sair').click();
+  await p.locator('.conta-entrar').waitFor({ state: 'visible' });
+}
+
+teste('checkout: sair na página do carrinho mostra o carrinho do visitante, apaga frete e pedidos e desabilita o pagamento', async b => {
+  const sv = servidorCarrinho([{ produto: SUP, quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirCarrinho(p, null);
+  await calcularFrete(p);
+  confere(!(await p.locator('#ir-pagamento').isDisabled()), 'pagamento deveria estar habilitado');
+  // pedido de teste anterior e um item do visitante neste navegador (gravado sem avisar a página)
+  await p.evaluate(([k, v, pk, pv]) => { localStorage.setItem(k, v); sessionStorage.setItem(pk, pv); },
+    [CHAVE_CARRINHO, JSON.stringify([{ id: VASO, quantidade: 1 }]), 'prisma-pedido-' + COD, JSON.stringify(PEDIDO)]);
+  await sairPeloMenu(p);
+  await p.waitForFunction(() => document.querySelector('#carrinho-itens .item-nome')?.textContent === 'Vaso Geométrico');
+  confere(await p.locator('#carrinho-itens li').count() === 1, 'linhas: ' + await p.locator('#carrinho-itens li').count());
+  confere(await resumo(p, '#res-frete') === '—', 'frete: ' + await resumo(p, '#res-frete'));
+  confere(await resumo(p, '#res-total') === '—', 'total: ' + await resumo(p, '#res-total'));
+  confere(await p.inputValue('#cep') === '', 'CEP continua: ' + await p.inputValue('#cep'));
+  confere(await p.locator('#ir-pagamento').isDisabled(), 'pagamento continua habilitado');
+  const restos = await p.evaluate(() => Object.keys(sessionStorage).filter(k => k === 'prisma-frete' || k.startsWith('prisma-pedido-')));
+  confere(restos.length === 0, 'sessionStorage: ' + restos.join(','));
+  await qtdIcone(p).then(q => confere(q === '1', 'ícone: ' + q));
+  // + depois de sair mexe só no carrinho do visitante
+  await p.locator('.item-mais').click();
+  await p.waitForFunction(() => document.querySelector('.item-qtd-valor')?.textContent === '2');
+  confere(JSON.stringify(JSON.parse(await lerCarrinhoLocal(p))) === JSON.stringify([{ id: VASO, quantidade: 2 }]), 'local: ' + await lerCarrinhoLocal(p));
+  confere(sv.definir.length === 0, 'gravou na conta depois de sair');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('pagamento: depois de sair, o link do pedido antigo mostra "não encontrado"', async b => {
+  const p = await pagLogado(b);
+  await abrirPagamento(p, { pedido: PEDIDO });
+  await p.locator('#pag-resumo').waitFor({ state: 'visible' });
+  await sairPeloMenu(p);
+  await p.waitForFunction(k => !sessionStorage.getItem(k), 'prisma-pedido-' + COD);
+  await p.goto(`${BASE}/pagamento.html?pedido=${COD}`);   // a sessão falsa volta a cada carga (outra pessoa entrou)
+  await p.locator('#pag-nao-encontrado').waitFor({ state: 'visible' });
+  confere(!(await p.locator('body').innerText()).includes('01001'), 'mostrou o CEP');
+});
+
+teste('checkout: entrar em outra aba (carrinho do visitante vazio) redesenha a página com a conta', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const sv = servidorCarrinho([{ produto: SUP, quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas: { ...sv.rotas, '/auth/v1/user': json(200, s.user) } });
+  await abrirCarrinho(p, []);
+  confere(await p.locator('#carrinho-vazio').isVisible(), 'deveria começar vazio');
+  await entrarNaPagina(p);
+  await p.locator('#carrinho-itens li').first().waitFor();
+  confere(await p.locator('#carrinho-itens .item-nome').textContent() === 'Suporte para Headset', 'item da conta');
+  confere(sv.somar.length === 0, 'somou carrinho vazio');
+});
+
+for (const [nome, semLocks] of [['com navigator.locks', false], ['sem navigator.locks', true]]) {
+  teste(`carrinho: duas abas entrando ao mesmo tempo somam o carrinho do visitante uma vez só (${nome})`, async b => {
+    const s = JSON.parse(sessaoFalsa());
+    const sv = servidorCarrinho();
+    const rapida = sv.rotas['/rpc/carrinho_somar'];
+    sv.rotas['/rpc/carrinho_somar'] = async r => { await new Promise(x => setTimeout(x, 400)); return rapida(r); };
+    const rotas = { ...sv.rotas, '/auth/v1/user': json(200, s.user) };
+    const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas });
+    // Sem travas e sem o aviso entre abas do supabase-js (que faria as duas lerem no mesmo instante,
+    // corrida que só as travas resolvem): cada aba entra por conta própria, uma depois da outra.
+    if (semLocks) await p.context().addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined });
+      delete window.BroadcastChannel;
+    });
+    const p2 = await p.context().newPage();
+    p2.erros = [];
+    p2.on('pageerror', e => p2.erros.push(e.message));
+    await rotearSupabase(p2, { perfil: PERFIL, rotas });
+    await abrirComCarrinho(p);
+    await p.evaluate(([k, v]) => localStorage.setItem(k, v), [CHAVE_CARRINHO, JSON.stringify(LOCAIS)]);
+    await abrirComCarrinho(p2);
+    confere(await p2.evaluate(() => navigator.locks === undefined) === semLocks, 'locks');
+    // Com travas: as duas ao mesmo tempo. Sem travas (melhor esforço): a segunda aba entra
+    // com a soma da primeira já enviada e ainda sem resposta.
+    if (semLocks) {
+      await entrarNaPagina(p);
+      for (let t = 0; t < 50 && !p.chamadas.some(u => u.includes('/rpc/carrinho_somar')); t++) await p.waitForTimeout(20);
+      await entrarNaPagina(p2);
+    }
+    else await Promise.all([entrarNaPagina(p), entrarNaPagina(p2)]);
+    await p.waitForFunction(k => !localStorage.getItem(k), CHAVE_CARRINHO);
+    await p.waitForTimeout(1200);
+    confere(sv.somar.length === 1, 'chamadas a somar: ' + sv.somar.length);
+    confere(JSON.stringify(sv.itens) === JSON.stringify([{ produto: 'vaso-geometrico', quantidade: 2 }, { produto: 'suporte-para-celular', quantidade: 1 }]),
+      'conta: ' + JSON.stringify(sv.itens));
+    confere(await lerCarrinhoLocal(p) === null, 'navegador não foi limpo');
+    confere(p.erros.length === 0 && p2.erros.length === 0, 'erros: ' + p.erros.concat(p2.erros).join(' | '));
+  });
+}
+
+teste('carrinho: sem navigator.locks, falha ao somar devolve os itens ao navegador (somados aos novos)', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const sv = servidorCarrinho([], { falharSomar: true });
+  const rapida = sv.rotas['/rpc/carrinho_somar'];
+  sv.rotas['/rpc/carrinho_somar'] = async r => { await new Promise(x => setTimeout(x, 400)); return rapida(r); };
+  const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas: { ...sv.rotas, '/auth/v1/user': json(200, s.user) } });
+  await p.context().addInitScript(() => Object.defineProperty(Navigator.prototype, 'locks', { get: () => undefined }));
+  await abrirComCarrinho(p);
+  await p.evaluate(([k, v]) => localStorage.setItem(k, v), [CHAVE_CARRINHO, JSON.stringify(LOCAIS)]);
+  await entrarNaPagina(p);
+  await p.waitForTimeout(150);
+  // outra aba (ainda como visitante) gravou um item enquanto a soma estava em andamento
+  await p.evaluate(k => localStorage.setItem(k, JSON.stringify([{ id: 'vaso-geometrico', quantidade: 1 }, { id: 'suporte-para-headset', quantidade: 1 }])), CHAVE_CARRINHO);
+  await p.locator('.toast').first().waitFor();
+  confere((await textoToasts(p)).includes('Não foi possível juntar'), 'toast: ' + await textoToasts(p));
+  const local = JSON.parse(await lerCarrinhoLocal(p));
+  confere(JSON.stringify(local) === JSON.stringify([{ id: 'vaso-geometrico', quantidade: 3 }, { id: 'suporte-para-celular', quantidade: 1 }, { id: 'suporte-para-headset', quantidade: 1 }]),
+    'local: ' + JSON.stringify(local));
+});
+
+teste('checkout: login com ?volta=login.html vai ao index.html (sem voltar ao login)', async b => {
+  const s = JSON.parse(sessaoFalsa());
+  const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas: {
+    '/functions/v1/entrar': json(200, { access_token: s.access_token, refresh_token: 'r' }),
+    '/auth/v1/user': json(200, s.user) } });
+  await p.goto(`${BASE}/login.html?volta=login.html`);
+  await p.fill('#ent-id', 'Ana.Silva'); await p.fill('#ent-senha', 'Senha!123');
+  const urls = [];
+  p.on('framenavigated', f => { if (f === p.mainFrame()) urls.push(f.url()); });
+  await p.click('#form-entrar button[type=submit]');
+  await p.waitForURL(/\/index\.html$/);
+  confere(!urls.some(u => u.includes('login.html')), 'voltou ao login: ' + urls.join(' '));
+});
+
+// carrinho_definir que lança exceção (rede caiu no meio)
+const definirLanca = p => p.evaluate(() => {
+  const rpc = window.sb.rpc.bind(window.sb);
+  window.sb.rpc = (nome, args) => nome === 'carrinho_definir' ? Promise.reject(new Error('rede caiu')) : rpc(nome, args);
+});
+
+teste('carrinho: logado: exceção ao gravar devolve false e avisa (sem rejeitar)', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: servidorCarrinho().rotas });
+  await abrirComCarrinho(p);
+  await definirLanca(p);
+  const r = await p.evaluate(() => PRISMA_CARRINHO.adicionar('vaso-geometrico').then(v => v, e => 'rejeitou: ' + e.message));
+  confere(r === false, 'adicionar: ' + r);
+  const r2 = await p.evaluate(() => PRISMA_CARRINHO.definir('vaso-geometrico', 2).then(() => 'ok', e => 'rejeitou: ' + e.message));
+  confere(r2 === 'ok', 'definir: ' + r2);
+  await p.locator('.toast').filter({ hasText: 'Não foi possível atualizar o carrinho. Tente de novo.' }).first().waitFor();
+});
+
+for (const [pagina, url, botao] of [['categoria', 'categoria.html?c=utilidades', '.prod >> nth=0 >> button.btn'], ['produto', 'produto.html?p=vaso-geometrico', '#prod-add']]) {
+  teste(`${pagina}: Adicionar com falha de rede avisa o erro e reabilita o botão (sem erro no console)`, async b => {
+    const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: servidorCarrinho().rotas });
+    await abrirComCarrinho(p, url);
+    await definirLanca(p);
+    await p.locator(botao).click();
+    await p.locator('.toast').filter({ hasText: 'Não foi possível atualizar o carrinho. Tente de novo.' }).first().waitFor();
+    await p.waitForFunction(s => !document.querySelector(s).disabled, pagina === 'produto' ? '#prod-add' : '.prod button.btn');
+    confere(!(await textoToasts(p)).includes('foi adicionado'), 'disse que adicionou');
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+}
+
+teste('checkout: mudança de outra chave do navegador não redesenha a lista', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 1 }]);
+  await p.evaluate(() => { document.querySelector('#carrinho-itens li').dataset.marca = '1'; });
+  await p.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'outra-coisa' })));
+  await p.waitForTimeout(300);
+  confere(await p.locator('#carrinho-itens li[data-marca]').count() === 1, 'redesenhou por outra chave');
+  await p.evaluate(k => dispatchEvent(new StorageEvent('storage', { key: k })), CHAVE_CARRINHO);
+  await p.waitForFunction(() => !document.querySelector('#carrinho-itens li[data-marca]'));
+});
 
 // ---------- execução ----------
 (async () => {
