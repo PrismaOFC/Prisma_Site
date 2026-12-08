@@ -66,7 +66,7 @@ const chave = new URLSearchParams(location.search).get('c');
 const cat = Object.hasOwn(CATEGORIAS, chave) ? CATEGORIAS[chave] : null;
 
 if (!cat) {
-  location.replace('index.html#produtos');
+  location.replace('erro.html?codigo=404');
 } else {
   // Título da aba e cabeçalho da página
   document.title = 'PRISMA — ' + cat.tag;
