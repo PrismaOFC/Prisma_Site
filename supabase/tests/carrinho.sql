@@ -23,7 +23,7 @@ reset role;
 -- usuário A
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000ca001"}',true);
-do $$ declare n int; q int; begin
+do $$ declare n int; q int; s text; begin
   perform public.carrinho_definir('a', 3);
   perform public.carrinho_definir('b', 2);
   select count(*) into n from public.carrinho_listar();
@@ -98,17 +98,33 @@ do $$ declare n int; q int; begin
   perform public.carrinho_definir('c', 0);
   if exists (select 1 from public.carrinho_listar() l where l.produto = 'c') then raise exception 'FALHOU: 0 não apagou'; end if;
   perform public.carrinho_definir('nao-existe', 0); -- apagar o que não existe não é erro
+
+  -- mudar a quantidade não muda a posição (y-2 entrou antes de y-1 e continua antes)
+  perform public.carrinho_definir('y-2', 1);
+  perform public.carrinho_definir('y-1', 1);
+  perform public.carrinho_definir('y-2', 3);
+  perform public.carrinho_somar('[{"produto":"y-2","quantidade":1}]');
+  select string_agg(l.produto, ',') into s from public.carrinho_listar() l where l.produto like 'y-%';
+  if s is distinct from 'y-2,y-1' then raise exception 'FALHOU: mudar quantidade mudou a posição (%)', s; end if;
+
+  -- itens de uma mesma chamada de somar voltam na ordem enviada
+  perform public.carrinho_somar('[{"produto":"z-3","quantidade":1},{"produto":"z-1","quantidade":1},{"produto":"z-2","quantidade":1}]');
+  select string_agg(l.produto, ',') into s from public.carrinho_listar() l where l.produto like 'z-%';
+  if s is distinct from 'z-3,z-1,z-2' then raise exception 'FALHOU: somar não manteve a ordem enviada (%)', s; end if;
+
+  perform public.carrinho_definir('y-1', 0); perform public.carrinho_definir('y-2', 0);
+  perform public.carrinho_definir('z-1', 0); perform public.carrinho_definir('z-2', 0); perform public.carrinho_definir('z-3', 0);
 end $$;
 reset role;
 
--- ordem por "atualizado" (dentro de uma transação now() é igual; ajusta direto como dono)
-update public.carrinho_itens set atualizado = now() - interval '1 hour'
+-- ordem por "criado" (ajusta direto como dono: k passa a ser o mais antigo)
+update public.carrinho_itens set criado = now() - interval '1 hour'
  where usuario = '00000000-0000-0000-0000-0000000ca001' and produto = 'k';
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000ca001"}',true);
 do $$ declare p text; begin
   select l.produto into p from public.carrinho_listar() l limit 1;
-  if p <> 'k' then raise exception 'FALHOU: ordem por atualizado (primeiro = %)', p; end if;
+  if p <> 'k' then raise exception 'FALHOU: ordem por criado (primeiro = %)', p; end if;
 end $$;
 reset role;
 
