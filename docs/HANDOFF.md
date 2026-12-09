@@ -65,7 +65,7 @@ Legenda: **Pronto** = funciona e foi testado de ponta a ponta ou no serviço rea
 | Limite de tentativas de login (5 em 15 min, por conta) | Pronto | Migrações 0001 e 0003 |
 | Telas de erro (404 automático; 400, 401, 403, 408, 410, 429, 500, 502, 503, 504 via `erro.html?codigo=NNN`) | Pronto | GitHub Pages só serve o 404 sozinho; ver `docs/hospedagem-futura.md` |
 | Catálogo (16 produtos, preços de R$ 29,90 a R$ 189,90), categoria, página do produto | Pronto | 12 produtos ainda **sem foto** ("Foto em breve"); descrições provisórias. Preços provisórios definidos na migração 0007 e iguais em `js/catalogo.js` |
-| Preço, frete e total calculados no servidor (tabela `produtos` + função `orcamento`) | Banco **pronto** (migração 0007 aplicada e testada); função `orcamento` **só no código, ainda não publicada** | Enquanto `orcamento` não for publicada, "Ir para o pagamento" mostra "Não foi possível calcular o total agora" (a chamada dá 404). Publicar antes do merge: ver item 7 da seção 4.1 |
+| Preço, frete e total calculados no servidor (tabela `produtos` + função `orcamento`) | **Pronto e publicado** (migração 0007 aplicada; `orcamento` v1 e `frete` v3 no ar) | Testado: SQL, `frete.sh`, `orcamento.sh` sem login (401). **Não verificado**: fluxo completo logado contra a função real (só simulado nos testes de navegador) — fazer o checklist 6.2 depois do merge |
 | Carrinho por usuário (visitante no navegador, logado na conta; soma ao entrar) | Pronto | Limites: 10 un. por produto, 50 produtos diferentes |
 | Endereço pelo CEP (ViaCEP), número / "Sem número", complemento, observações | Só simulação nos testes automáticos | O ViaCEP real foi consultado na pesquisa; no site publicado **não verificado** (branch sem merge) |
 | Frete (Edge Function `frete`) | No ar, **sem token do Melhor Envio** | Responde 503 e o site mostra **"Frete de teste" R$ 50,00** com o aviso "Cotação real indisponível no momento — valor de teste". **Nada foi testado contra a API real do Melhor Envio** |
@@ -109,8 +109,8 @@ do site). Só o site publicado ainda não a chama.
 |---|---|
 | Migrações aplicadas | 0001 `perfis`, 0002 `tentativas_login_pk`, 0003 `correcoes_revisao`, 0004 `excluir_conta`, 0005 `carrinho`, 0006 `carrinho_ordem`, 0007 `produtos` (todas as 7 do repositório; a 0007 foi aplicada em 2026-12-09 e `produtos.sql`, `carrinho.sql`, `seguranca.sql`, `seguranca_2.sql` passaram depois dela) |
 | Edge Function `entrar` | versão 3, ACTIVE, `verify_jwt=false` |
-| Edge Function `frete` | versão 2, ACTIVE, `verify_jwt=false`; `bash supabase/tests/frete.sh` passou (entrada válida → 503 sem token). O código no repositório foi reorganizado (lógica em `_shared/`, mesmo comportamento) e **ainda não foi republicado** |
-| Edge Function `orcamento` | **Não publicada** (código pronto em `supabase/functions/orcamento/`, `verify_jwt=true`). Depois de publicar: `bash supabase/tests/orcamento.sh` |
+| Edge Function `frete` | versão 3, ACTIVE, `verify_jwt=false`, republicada com a lógica em `_shared/`; `bash supabase/tests/frete.sh` passou (`falhas: 0`; entrada válida → 503 sem token) |
+| Edge Function `orcamento` | versão 1, ACTIVE, `verify_jwt=true`; `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login (`TOKEN=...`) ainda **não testado** |
 | Configurações de Auth (Site URL, Redirect URLs, regras de senha, CAPTCHA, SMTP, modelos) | Alteradas pelo painel/API em sessões anteriores. **Não reli a configuração** nesta revisão; os valores esperados estão em `supabase/emails/LEIA-ME.md` |
 
 ### 2.4 O que vive só nos painéis (nunca no repositório)
