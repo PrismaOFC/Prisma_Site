@@ -1,0 +1,411 @@
+# PRISMA — documento de passagem (handoff)
+
+Escrito em 2026-12-09, no branch `claude/brave-rubin-rnkb08`.
+Serve para duas pessoas:
+
+- **o dono da loja** (não programador): ler as seções 1, 2, 4 e o checklist manual da seção 6;
+- **o próximo engenheiro ou sessão do Claude** (que não lembra de nada desta sessão): ler tudo.
+
+Regra deste documento: só está aqui o que foi conferido no repositório, no Supabase ou nos
+relatórios das tarefas. O que não deu para conferir está marcado como **não verificado**.
+Nenhum segredo, token ou e-mail pessoal aparece aqui.
+
+---
+
+## 1. Objetivo do projeto
+
+### O que é a PRISMA
+Loja de peças impressas em 3D (PLA): utilidades, organização, decoração e acessórios de setup.
+Atende pessoas físicas, principalmente pelo WhatsApp hoje. Endereço e CEP de origem: São Paulo/SP
+(dados em `js/loja.js`).
+
+### Objetivo do site
+- **Hoje:** vitrine (catálogo com 16 produtos, link do WhatsApp) **+ loja de teste**: conta de
+  usuário, carrinho, endereço por CEP, frete e um pagamento **fictício**. Nada é cobrado.
+- **Depois:** loja real, com frete cotado de verdade, pedido gravado no banco, pagamento real
+  confirmado pelo servidor, nota fiscal e textos legais revisados.
+
+### Fora do escopo por enquanto
+- Cobrar dinheiro de verdade (Pix/cartão).
+- Gravar pedidos ou endereços no banco (o endereço só fica na aba do navegador).
+- Estoque, rastreio, notificações de pedido, painel administrativo.
+- Analytics/rastreamento (por isso o aviso de cookies é só informativo).
+
+### Hospedagem e tecnologia
+| Peça | O que é | Onde |
+|---|---|---|
+| Site | HTML, CSS e JavaScript puros (sem framework, sem build) | GitHub Pages, servido em `/Prisma_Site/` (repositório `PrismaOFC/Prisma_Site`, branch `main`) |
+| Contas, carrinho, funções | Supabase (Auth, Postgres, Edge Functions, Vault) | projeto `tulvfysmknfffsivxhty` |
+| CAPTCHA | Cloudflare Turnstile (widget "PRISMA"), quase sempre invisível | só em `login.html` |
+| Endereço pelo CEP | ViaCEP (chamado pelo navegador) | só em `carrinho.html` |
+| Frete | Melhor Envio, chamado pela Edge Function `frete` (o token nunca vai ao navegador) | ainda **sem token** |
+| E-mails de conta | SMTP próprio configurado no Supabase | painel do Supabase |
+
+---
+
+## 2. Estado atual
+
+### 2.1 O que está pronto
+
+Legenda: **Pronto** = funciona e foi testado de ponta a ponta ou no serviço real.
+**Só simulação** = pronto no código, mas testado apenas com o Supabase/serviço simulado
+(`page.route` nos testes) ou sem a parte externa real. **Não feito** = não existe.
+
+| Área | Situação | Observação |
+|---|---|---|
+| Site público, menu, hambúrguer no celular, WhatsApp (wa.me) | Pronto | No ar em `main` |
+| Login por usuário **ou** e-mail (função `entrar`) | Pronto | Testado no Supabase real (`tests/e2e.test.js`, `supabase/tests/entrar.sh`) |
+| Cadastro, confirmação por e-mail, recuperação de senha | Pronto | Páginas `email-confirmado.html` e `redefinir-senha.html` |
+| Excluir conta (apaga perfil, carrinho e sessões) | Pronto | Testado no real (e2e) e em SQL |
+| Senha forte (8+, maiúscula, minúscula, número, símbolo) | Pronto | Exigida no servidor e conferida na tela (`js/senha.js`) |
+| CAPTCHA (Turnstile) em entrar, criar conta e esqueci a senha | Só simulação (nos testes) | O widget real só abre no site publicado; quem testou de verdade foi o dono. **Não verificado** nesta sessão |
+| E-mails: SMTP próprio, modelos escuros em pt-BR, aviso de senha alterada | Pronto (segundo as notas) | Modelos em `supabase/emails/`. Limite de 30 e-mails/hora (anotado; **não verificado** aqui) |
+| Segurança do banco: RLS sem políticas + funções `security definer`, nome cifrado AES-256 (chave no Vault) | Pronto | `supabase/tests/seguranca*.sql`, `api.sh` |
+| CSP e Referrer-Policy em todas as páginas | Pronto | Cada página tem a sua `<meta http-equiv="Content-Security-Policy">` |
+| Limite de tentativas de login (5 em 15 min, por conta) | Pronto | Migrações 0001 e 0003 |
+| Telas de erro (404 automático; 400, 401, 403, 408, 410, 429, 500, 502, 503, 504 via `erro.html?codigo=NNN`) | Pronto | GitHub Pages só serve o 404 sozinho; ver `docs/hospedagem-futura.md` |
+| Catálogo (16 produtos, todos R$ 100,00), categoria, página do produto | Pronto | 12 produtos ainda **sem foto** ("Foto em breve"); descrições provisórias |
+| Carrinho por usuário (visitante no navegador, logado na conta; soma ao entrar) | Pronto | Limites: 10 un. por produto, 50 produtos diferentes |
+| Endereço pelo CEP (ViaCEP), número / "Sem número", complemento, observações | Só simulação nos testes automáticos | O ViaCEP real foi consultado na pesquisa; no site publicado **não verificado** (branch sem merge) |
+| Frete (Edge Function `frete`) | No ar, **sem token do Melhor Envio** | Responde 503 e o site mostra **"Frete de teste" R$ 50,00** com o aviso "Cotação real indisponível no momento — valor de teste". **Nada foi testado contra a API real do Melhor Envio** |
+| Prazo de entrega | Só exemplo | "7 dias úteis (exemplo)" no frete de teste; com cotação real usa o prazo devolvido |
+| Pagamento | Fictício | `pagamento.html` mostra resumo, entrega e um link de teste. Nenhum valor é cobrado |
+| Páginas legais (`privacidade.html`, `trocas-e-entregas.html`) e "Dados da loja" no rodapé | Pronto como **modelo** | CNPJ (`XX.XXX.XXX/XXX1-XX`) e razão social são **placeholders**; textos precisam de revisão jurídica |
+| Aviso de cookies (informativo, "Entendi" / "Saiba mais") | Pronto | Não há cookies de rastreio; se um dia houver analytics, vira consentimento |
+| Pedidos no banco, "meus pedidos", pagamento real, estoque, notificações | Não feito | Ver seção 4 |
+| Domínio próprio | Não feito | Ver seção 4 |
+
+### 2.2 O que está no ar e o que está só neste branch
+
+- **No ar (`main`)**: tudo até o merge do **PR #11** (`fe97366`): login, e-mails, segurança, CAPTCHA,
+  telas de erro, catálogo, carrinho com frete fixo de teste, pagamento fictício.
+- **Só neste branch (`claude/brave-rubin-rnkb08`)**: 9 commits depois do PR #11.
+  **O branch ainda não tem PR aberto.** Até o merge, o site publicado não tem endereço por CEP,
+  opções de frete, páginas legais nem aviso de cookies.
+
+| Commit | O que fez |
+|---|---|
+| `325c15e` | Docs: pesquisa das APIs ViaCEP e Melhor Envio |
+| `d20ca24` | Plano: endereço com ViaCEP, frete real, LGPD e dados da loja |
+| `934052b` | Edge Function `frete` com cotação no Melhor Envio |
+| `a560548` | Plano: e-mail de contato confirmado pelo dono |
+| `7619e4a` | Frete: caixa padrão 15×10×16 cm e medidas em cm inteiros |
+| `b6dd560` | Carrinho: endereço por CEP, número/complemento/observações, opções de frete e prazo |
+| `490ffef` | Carrinho: corrige corridas da cotação, itens da cotação real e rolagem sob o cabeçalho |
+| `2e950ab` | Dados da loja, privacidade, trocas, rodapé legal e aviso de cookies |
+| `907aec2` | Correções dos textos legais e do aviso de cookies após revisão |
+
+Observação: a função `frete` **já está publicada** no Supabase mesmo sem o merge (ela não depende
+do site). Só o site publicado ainda não a chama.
+
+### 2.3 O que está vivo no Supabase (conferido em 2026-12-09)
+
+| Peça | Estado |
+|---|---|
+| Migrações aplicadas | 0001 `perfis`, 0002 `tentativas_login_pk`, 0003 `correcoes_revisao`, 0004 `excluir_conta`, 0005 `carrinho`, 0006 `carrinho_ordem` (todas as 6 do repositório) |
+| Edge Function `entrar` | versão 3, ACTIVE, `verify_jwt=false` |
+| Edge Function `frete` | versão 2, ACTIVE, `verify_jwt=false`; `bash supabase/tests/frete.sh` passou (entrada válida → 503 sem token) |
+| Configurações de Auth (Site URL, Redirect URLs, regras de senha, CAPTCHA, SMTP, modelos) | Alteradas pelo painel/API em sessões anteriores. **Não reli a configuração** nesta revisão; os valores esperados estão em `supabase/emails/LEIA-ME.md` |
+
+### 2.4 O que vive só nos painéis (nunca no repositório)
+
+Estes valores **nunca** podem ser escritos em arquivos do site, em commits ou em mensagens:
+
+- **Supabase → Edge Functions → Secrets**: `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_CONTATO`,
+  `MELHOR_ENVIO_SANDBOX` (ainda não criados) e os segredos padrão do Supabase.
+- **Supabase → Authentication → SMTP**: senha de app do provedor de e-mail.
+- **Supabase → Authentication → CAPTCHA**: chave **secreta** do Turnstile.
+- **Supabase Vault**: chave de cifragem do nome (AES-256).
+- Tokens pessoais (`sbp_…` do Supabase, Cloudflare): o dono revogou os que foram usados nas sessões.
+
+O que é público por natureza e está no repositório: URL do Supabase e chave `sb_publishable_…`
+(`js/config.js`), site key do Turnstile (`js/config.js`).
+
+---
+
+## 3. Erros e acertos
+
+### 3.1 O que deu errado
+
+| O que deu errado | Causa | Como foi resolvido | Lição |
+|---|---|---|---|
+| Links dos e-mails iam para `localhost:3000` | Site URL padrão do Supabase | Site URL e Redirect URLs corrigidos (painel/API) | Conferir URL Configuration ao criar o projeto e ao trocar de domínio |
+| Token do Supabase recusado ("JWT failed verification") | Foi colada uma chave do projeto, não o token pessoal | Usar o token pessoal `sbp_…` da conta | Chave do projeto ≠ token de gerenciamento |
+| Cloudflare respondia "Authentication error" | Token sem a permissão Turnstile·Edit | Permissão adicionada | Ler o escopo do token antes de culpar o código |
+| Supabase recusou editar modelos de e-mail | Plano grátis só permite com SMTP próprio | Configurar SMTP primeiro | Ordem: SMTP → modelos |
+| Cores estragadas com Dark Reader | Extensão forçava modo escuro | `color-scheme` + `darkreader-lock` | Testar com extensões comuns |
+| Til do "ã" parecia acento grave | Desenho da fonte Orbitron | Títulos de erro em Montserrat | Conferir acentos em toda fonte de título |
+| Testes com transição de cor falhavam às vezes | Espera por tempo fixo | Esperar estado observável | Nada de `waitForTimeout` em teste |
+| Item do carrinho mudava de posição ao clicar +/− | Ordem por "atualizado" | Coluna `criado` imutável (migração 0006) | Ordem de lista precisa de campo estável |
+| Carrinho aparecia "vazio" logo após entrar | Lia antes de terminar a soma do visitante | `itens()` espera a soma inicial | Leituras devem esperar a sincronização |
+| Soma duplicada com várias abas abertas | Cada aba somava | `navigator.locks` (`prisma-carrinho-somar`) | Pensar em várias abas |
+| Sair da conta deixava frete/pedido na aba | Faltava limpeza | `aoSair` limpa `prisma-frete` e `prisma-pedido-*` | Dados de compra são da sessão |
+| Cotação antiga aplicada a endereço já trocado (achado na revisão) | Corrida entre resposta lenta e edição do CEP/número/quantidade | `cancelarCotacao()` + descarte se os dados mudaram; `assinatura` dos itens guardada no frete real | Toda chamada assíncrona precisa de descarte de resposta velha |
+| Caixa padrão menor que o mínimo dos Correios (achado na revisão) | Comprimento 15 cm (mínimo 16) | 15×10×16 e cm arredondados para cima (`7619e4a`) | Validar medidas contra as regras da transportadora |
+| Cabeçalho fixo cobria o campo em foco | Header `position: fixed` | `scroll-padding-top` (96 px; 84 px no celular) | Testar formulário no celular |
+| Resumo do carrinho fixo (sticky) escondia o botão de pagamento | Bloco ficou alto demais | Deixou de ser sticky | — |
+| Ambiente recusou gravar o e-mail de contato | Regra de privacidade da sessão | O dono informou e autorizou; o endereço fica **só** em `js/loja.js` e um teste garante isso | Dado pessoal em um único lugar |
+| Falha intermitente no teste "endereço: pedido guarda endereço, número, opção e prazo…" | Carga na suíte completa (**causa exata não verificada**) | Passou isolado (6/6 segundo as notas) e na repetição da suíte | Se voltar a falhar, investigar antes de ignorar |
+
+### 3.2 O que funcionou
+
+- **Processo**: brainstorming → design → plano → um implementador por tarefa → revisão por tarefa →
+  revisão final do branch. As revisões acharam problemas reais (corridas do frete, medida mínima
+  dos Correios, textos legais incompletos).
+- **TDD**: teste falhando antes do código (RED/GREEN registrado nos relatórios).
+- **Simulação com `page.route`**: os testes de navegador não criam contas nem dependem de rede.
+- **Site servido em `/Prisma_Site/` nos testes**, igual ao GitHub Pages: pega erros de caminho.
+- **Funções do banco parametrizadas + testes de ataque** (SQL injection, acesso sem login).
+- **Fallback honesto do frete**: sem token o site continua funcionando e avisa que é valor de teste.
+- **Dados da loja em um só lugar** (`js/loja.js`).
+- Divisão de modelos pedida pelo dono: Haiku para pesquisa, Sonnet para páginas, Opus para banco,
+  lógica difícil e revisões.
+
+### 3.3 Pontos pequenos deixados para depois (dos relatórios)
+
+- Ao recarregar o carrinho, só a opção de frete escolhida aparece (não a lista toda).
+- Campo número aceita letras, dígitos, `-`, `/` e espaço (até 10).
+- Falha na busca de outro CEP esconde o endereço anterior e invalida o frete.
+- O texto de privacidade cita o envio de e-mails pelo provedor configurado; se o provedor mudar,
+  atualizar `privacidade.html`.
+- `index.ts` da função `frete` só foi checado pelo deploy (não há Deno local).
+
+---
+
+## 4. Próximos passos
+
+Quem: **Dono** = faz no painel/contas dele. **Eng.** = engenheiro ou sessão do Claude.
+
+### 4.1 Antes de abrir ao público (bloqueadores)
+
+| # | O quê | Quem | Primeira ação |
+|---|---|---|---|
+| 1 | Merge deste branch e teste no site publicado | Dono (aprova) + Eng. (abre o PR) | Eng. abre o PR de `claude/brave-rubin-rnkb08` para `main`; após o merge, o dono faz o checklist da seção 6.2 |
+| 2 | Configurar o Melhor Envio | Dono | Seguir `supabase/functions/frete/LEIA-ME.md`. Resumo: criar app OAuth (escopo `shipping-calculate`), gerar o token, criar os segredos `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTATO` (o e-mail técnico do User-Agent é **escolha do dono**, só no segredo), opcional `MELHOR_ENVIO_SANDBOX=1` para testar. Depois: `COM_TOKEN=1 bash supabase/tests/frete.sh` |
+| 3 | Medidas e peso reais por produto | Dono (mede) + Eng. (grava) | Medir caixa e peso de cada peça; Eng. preenche `MEDIDAS_POR_ID` em `supabase/functions/frete/cotacao.ts` e publica a função |
+| 4 | CEP de origem e prazo reais | Dono + Eng. | Confirmar CEP de saída (`ORIGEM_CEP` em `cotacao.ts`, endereço em `js/loja.js`); trocar o "7 dias úteis (exemplo)" pelo prazo de produção + envio |
+| 5 | Renovação do token do Melhor Envio | Eng. | Token vence em 30 dias. Implementar refresh OAuth na função (refresh_token dura 45 dias) ou o dono troca o segredo todo mês |
+| 6 | Limite de requisições por IP na função `frete` | Eng. | Hoje só limita o tamanho da entrada; criar contador por IP (tabela + função como em `tentativas_login`) |
+| 7 | Preço, frete e total calculados no servidor | Eng. | Hoje o total sai do navegador. Criar tabela de produtos/preços no banco e uma função que monta o pedido |
+| 8 | Pedidos gravados no banco + "meus pedidos" | Eng. | Migração `0007_pedidos` com RLS e funções no mesmo padrão do carrinho |
+| 9 | Pagamento real com confirmação por webhook | Dono (escolhe e abre conta) + Eng. | Escolher Mercado Pago, Asaas, PagBank ou Stripe; Eng. cria função de webhook com assinatura verificada e processamento idempotente. Tela de "obrigado" não prova pagamento |
+| 10 | CNPJ, razão social, MEI e nota fiscal | Dono | Preencher `cnpj` e `razaoSocial` em `js/loja.js`; confirmar regras de nota com a Sefaz/Portal do Empreendedor |
+| 11 | Revisão jurídica dos textos | Dono (com profissional) | Revisar `privacidade.html` e `trocas-e-entregas.html` (são modelo) |
+
+Checklist legal e de pagamento mais completo: `docs/ideias-lancamento.md` (itens 1, 2, 4, 5, 13 e 14
+são bloqueadores).
+
+### 4.2 Logo depois da abertura
+
+| O quê | Quem | Primeira ação |
+|---|---|---|
+| Estoque (reservar no pedido, baixar no pagamento) | Eng. | Coluna de estoque na tabela de produtos do item 7 |
+| Notificações de pedido (aprovado, enviado, entregue) | Eng. | E-mail pela função do webhook; WhatsApp depois |
+| Fotos dos 12 produtos sem foto | Dono | Enviar as fotos; Eng. coloca em `assets/` e na lista `fotos` de `js/catalogo.js` |
+| Backups | Dono + Eng. | Ver opções de backup do plano do Supabase; exportar pedidos/clientes periodicamente |
+| Bloquear senhas vazadas | Dono | Só existe no plano Pro do Supabase (Authentication → senhas vazadas) |
+
+### 4.3 Depois
+
+| O quê | Quem | Primeira ação / o que muda |
+|---|---|---|
+| Domínio próprio | Dono (compra) + Eng. | Mudam: `404.html` (`data-raiz` e caminhos `/Prisma_Site/` → `/`), Site URL e Redirect URLs no Supabase (`supabase/emails/LEIA-ME.md`), CORS das funções `entrar` e `frete` (lista `ORIGENS` em cada `index.ts`, hoje só `https://prismaofc.github.io` e localhost), arquivo `CNAME` no repositório, testes que servem em `/Prisma_Site/`. A CSP usa `'self'` e não precisa mudar para o domínio do site; muda só se entrar um serviço novo. Ver `docs/hospedagem-futura.md` |
+| Analytics | Dono decide | Se usar, o aviso de cookies vira consentimento (aceitar e recusar com o mesmo destaque) **antes** de carregar qualquer script; atualizar `privacidade.html` e a CSP |
+| Google Search Console, perfil da empresa | Dono | Itens 18–19 de `docs/ideias-lancamento.md` |
+
+---
+
+## 5. Arquivos
+
+### 5.1 Páginas HTML (raiz)
+
+| Arquivo | Para que serve |
+|---|---|
+| `index.html` | Página inicial; destaques levam à categoria |
+| `categoria.html` | Grade de uma categoria (`?c=setup`) |
+| `produto.html` | Página do produto (`?p=vaso-geometrico`) |
+| `carrinho.html` | Itens, CEP/endereço, frete, ida ao pagamento (exige login para finalizar) |
+| `pagamento.html` | Resumo do pedido de teste e link fictício |
+| `login.html` | Entrar, criar conta, esqueci a senha (CAPTCHA) |
+| `email-confirmado.html` | Destino do link de confirmação |
+| `redefinir-senha.html` | Destino do link de recuperação |
+| `privacidade.html` | Política de privacidade (modelo) |
+| `trocas-e-entregas.html` | Frete, prazo, arrependimento, trocas (modelo) |
+| `erro.html` | Tela de erro por `?codigo=NNN` |
+| `404.html` | 404 do GitHub Pages; caminhos absolutos `/Prisma_Site/…` e `data-raiz="/Prisma_Site/"` |
+
+### 5.2 JavaScript (`js/`)
+
+| Arquivo | Para que serve | Expõe / usa |
+|---|---|---|
+| `js/vendor/supabase.js` | Biblioteca supabase-js (cópia local) | `window.supabase` |
+| `js/config.js` | URL, chave pública do Supabase e site key do Turnstile | `window.PRISMA_SUPABASE` |
+| `js/supabase.js` | Cria o cliente | `window.sb` |
+| `js/toast.js` | Avisos rápidos | `window.toast` |
+| `js/auth.js` | "Entrar"/avatar no cabeçalho, menu da conta, excluir conta | RPC `meu_perfil`, `excluir_minha_conta` |
+| `js/catalogo.js` | **Única fonte** de produtos e categorias | `window.PRISMA_CATALOGO` |
+| `js/carrinho.js` | Estado do carrinho e ícone; soma ao entrar; limpeza ao sair | `window.PRISMA_CARRINHO`; RPC `carrinho_listar`, `carrinho_definir`, `carrinho_somar` |
+| `js/carrinho-pagina.js` | Página do carrinho: ViaCEP (8 s), função `frete` (10 s), fallback de teste, pedido de teste | `sessionStorage` `prisma-frete`, `prisma-pedido-<cód>` |
+| `js/pagamento.js` | Lê e valida o pedido de teste e mostra o resumo | `prisma-pedido-<cód>` |
+| `js/categoria.js`, `js/produto.js` | Montam as páginas a partir do catálogo | `PRISMA_CATALOGO`, `PRISMA_CARRINHO` |
+| `js/login.js` | Abas, cadastro, entrar (função `entrar`), recuperação | RPC `disponibilidade`; `PRISMA_SENHA`, `PRISMA_CAPTCHA` |
+| `js/senha.js` | Regras de senha forte e checklist | `window.PRISMA_SENHA` |
+| `js/captcha.js` | Widgets do Turnstile | `window.PRISMA_CAPTCHA` |
+| `js/confirmado.js`, `js/redefinir.js` | Páginas dos links de e-mail | — |
+| `js/erro.js` | Textos e montagem das telas de erro | lê `body[data-raiz]` e `data-codigo` |
+| `js/loja.js` | **Dados fixos da loja** (nome, CNPJ, endereço, WhatsApp, e-mail de contato, prazo de exemplo) | `window.PRISMA_LOJA` |
+| `js/lgpd.js` | Rodapé legal, "Dados da loja", aviso de cookies | `PRISMA_LOJA`; `localStorage` `prisma-aviso-cookies` |
+| `js/main.js` | Comportamentos comuns (menu, animações) | — |
+
+### 5.3 Contratos entre arquivos (importante)
+
+- **Ordem de carga dos scripts** (todos com `defer`, nesta ordem):
+  `vendor/supabase.js` → `config.js` → `supabase.js` → `toast.js` → `auth.js` →
+  `catalogo.js` → `carrinho.js` → script da página (`carrinho-pagina.js`, `produto.js`,
+  `pagamento.js`…) → `loja.js` → `lgpd.js` → `main.js`.
+  Exceções: em `categoria.html`, `catalogo.js` e `categoria.js` vêm primeiro; `login.html` usa
+  `captcha.js` → `senha.js` → `login.js`; páginas de erro e legais só carregam
+  (`erro.js`) `loja.js`, `lgpd.js`, `main.js`. `main.js` é sempre o último.
+- **`data-raiz`** no `<body>`: `""` em `erro.html` e nas páginas legais; `"/Prisma_Site/"` em
+  `404.html`. `erro.js` e `lgpd.js` montam links a partir dele.
+- **`localStorage`**: `prisma-carrinho` (carrinho do visitante), `prisma-aviso-cookies` (`"1"` =
+  aviso visto), `sb-tulvfysmknfffsivxhty-auth-token` (sessão do Supabase, criada pela biblioteca).
+- **`sessionStorage`**: `prisma-frete` (CEP, endereço, número, sem número, complemento,
+  observações, opção escolhida, valor, `assinatura` dos itens — `null` no frete de teste);
+  `prisma-pedido-<código>` (foto do pedido lida por `pagamento.html`). Ambos limpos ao sair da conta.
+- **Trava entre abas**: `navigator.locks` com o nome `prisma-carrinho-somar`.
+- **RPCs públicas**: `meu_perfil`, `disponibilidade`, `excluir_minha_conta`, `carrinho_listar`,
+  `carrinho_definir`, `carrinho_somar`. As `srv_*` só para `service_role` (usadas pela função
+  `entrar`).
+- **Funções HTTP**: `POST /functions/v1/entrar` e `POST /functions/v1/frete`
+  (`{cep, itens:[{id, quantidade}]}` → `{opcoes:[{id,nome,empresa,preco,prazoMin,prazoMax}]}`;
+  sem token → `503 {erro:"frete_indisponivel"}`; sem opção → `502 {erro:"sem_opcoes"}`).
+- **E-mail de contato**: fica **somente** em `js/loja.js` (campo `email`). Não copiar para outros
+  arquivos, docs ou URLs; um teste de `tests/ui.test.js` varre o repositório (inclusive `docs/` e
+  `tests/`) e falha se ele aparecer fora de lá. Se o campo ficar vazio, nenhuma página mostra e-mail.
+- **ID de produto** (`js/catalogo.js`) vai na URL, no carrinho e no frete: não mudar o id de um
+  produto existente.
+- **CSP**: cada página tem a sua. `connect-src` com ViaCEP só em `carrinho.html`; páginas de erro e
+  legais usam `connect-src 'none'`; Turnstile só em `login.html`. Serviço novo = editar a CSP da
+  página.
+
+### 5.4 Estilo e imagens
+
+| Arquivo | Para que serve |
+|---|---|
+| `css/style.css` | Todo o visual, dividido em seções numeradas (18 = erro, 19 = carrinho no cabeçalho, 20 = páginas legais e aviso de cookies) |
+| `assets/` | Logo, símbolo e as 4 fotos de produto existentes |
+
+### 5.5 Supabase
+
+| Arquivo | Para que serve |
+|---|---|
+| `supabase/migrations/0001_perfis.sql` | Perfis com nome cifrado, tentativas de login, funções base |
+| `supabase/migrations/0002_tentativas_login_pk.sql` | Chave primária em `tentativas_login` |
+| `supabase/migrations/0003_correcoes_revisao.sql` | Limite de tentativas atômico, limpeza de contas não confirmadas |
+| `supabase/migrations/0004_excluir_conta.sql` | `excluir_minha_conta` |
+| `supabase/migrations/0005_carrinho.sql` | Tabela `carrinho_itens` e funções `carrinho_*` |
+| `supabase/migrations/0006_carrinho_ordem.sql` | Coluna `criado` (ordem estável) |
+| `supabase/functions/entrar/index.ts` | Login por usuário ou e-mail, limite de tentativas, repassa o CAPTCHA |
+| `supabase/functions/frete/index.ts` | HTTP, CORS, segredos, chamada ao Melhor Envio |
+| `supabase/functions/frete/cotacao.ts` | Lógica pura: validação, medidas (`MEDIDAS_PADRAO` 15×10×16 cm, 0,3 kg, seguro R$ 100), `MEDIDAS_POR_ID`, `ORIGEM_CEP`, leitura da resposta |
+| `supabase/functions/frete/LEIA-ME.md` | Como ativar o frete real |
+| `supabase/emails/LEIA-ME.md` | Onde colar modelos, Site URL, Redirect URLs, regras de senha |
+| `supabase/emails/*.html` | Modelos: confirmar conta, redefinir senha, senha alterada |
+| `supabase/tests/` | Testes do banco e das funções (seção 6) |
+
+### 5.6 Testes e documentação
+
+| Arquivo | Para que serve |
+|---|---|
+| `tests/ui.test.js` | Testes de navegador (Playwright) com Supabase simulado |
+| `tests/frete.test.mjs` | Lógica pura do frete, sem rede |
+| `tests/e2e.test.js` | Ponta a ponta contra o Supabase **real** |
+| `docs/HANDOFF.md` | Este documento |
+| `docs/ideias-lancamento.md` | Checklist legal, pagamento, frete, marketing e operação |
+| `docs/hospedagem-futura.md` | Telas de erro e o que mudar ao trocar de hospedagem |
+| `docs/pesquisa-apis-cep-frete.md` | Fatos das APIs ViaCEP e Melhor Envio (com o que não foi confirmado) |
+| `docs/superpowers/specs/` | Designs: login (2026-12-05) e carrinho (2026-12-08) |
+| `docs/superpowers/plans/` | Planos: login, carrinho, e endereço/frete/LGPD (2026-12-09) |
+
+### 5.7 Fora do Git
+
+- `.superpowers/` está ignorado (por `.git/info/exclude`, não por `.gitignore`): relatórios e diffs
+  dos implementadores (`.superpowers/sdd/frete`, `endereco`, `lgpd`). Existe só nesta máquina; o
+  essencial foi resumido aqui.
+
+---
+
+## 6. Como testar
+
+### 6.1 Testes automáticos (engenheiro)
+
+Pré-requisitos: Node 22+, Playwright com Chromium, Python 3 (servidor local), `curl`.
+
+| Comando | O que faz | Tempo / resultado esperado |
+|---|---|---|
+| `node tests/ui.test.js` | Sobe um servidor local em `/Prisma_Site/` (porta 8765), simula Supabase, Turnstile, ViaCEP e frete com `page.route`, testa celular, tablet e desktop. Não cria contas | ~3 min; **209 testes** passando |
+| `node tests/ui.test.js frete` | Igual, só os testes cujo nome contém o filtro (`carrinho`, `endereço`, `lgpd`, `erro`…) | segundos |
+| `node --experimental-strip-types tests/frete.test.mjs` | Lógica pura da cotação (`cotacao.ts`) | 38/38 ok |
+| `bash supabase/tests/frete.sh` | Chama a função `frete` publicada: validação, 405/413/415, CORS e "sem token → 503" | `falhas: 0`. Com token configurado: `COM_TOKEN=1 bash supabase/tests/frete.sh` |
+| `bash supabase/tests/api.sh` | Ataques diretos à API pública com a chave pública (tudo deve ser negado) | `falhas: 0` |
+| `bash supabase/tests/entrar.sh` | Testa a função `entrar`. **Antes**: rodar `supabase/tests/usuarios_teste.sql`; **depois**: a limpeza | `falhas: 0` |
+| `node tests/e2e.test.js` | Navegador contra o Supabase **real**: cadastro duplicado, senha errada, conta não confirmada, login por usuário e por e-mail, excluir conta (apaga `teste_bloq`). Precisa dos usuários de `usuarios_teste.sql`; não envia e-mails | `falhas: 0` |
+
+Testes SQL (rodar o arquivo inteiro no **SQL Editor** do Supabase ou pela ferramenta de SQL do
+Supabase; cada falha levanta exceção "FALHOU: …"):
+
+- `supabase/tests/seguranca.sql`, `supabase/tests/seguranca_2.sql`, `supabase/tests/excluir_conta.sql`,
+  `supabase/tests/carrinho.sql`: criam usuários de teste dentro de uma transação e desfazem tudo
+  no fim.
+- `supabase/tests/usuarios_teste.sql`: cria usuários `@prisma.test` com senha **pública**
+  (`Senha!123`) para `entrar.sh` e `e2e.test.js`. **Limpeza obrigatória logo depois** (está no fim
+  do arquivo):
+  `delete from auth.users where email like '%@prisma.test';` e
+  `delete from public.tentativas_login where identificador like 'teste_%' or identificador like '%prisma.test';`
+
+Nota: numa execução da suíte completa houve 1 falha intermitente em "endereço: pedido guarda
+endereço, número, opção e prazo; pagamento mostra o card Entrega"; passou isolado e na repetição.
+Se repetir, investigar.
+
+### 6.2 Checklist manual do dono (depois do merge, no site publicado)
+
+Use uma janela anônima e o celular também.
+
+1. Sem entrar na conta, adicione 2 produtos ao carrinho. O ícone do carrinho mostra a quantidade.
+2. Entre na conta (por usuário e depois por e-mail). O carrinho deve **somar** os itens do
+   visitante aos que já estavam na conta, sem duplicar.
+3. No carrinho, digite o CEP **02859-210** e clique em "Buscar CEP": deve aparecer **Rua I**,
+   Jardim Vitória Régia, São Paulo/SP.
+4. Tente calcular o frete sem número: deve pedir o número. Marque **"Sem número"**: o campo fica
+   desabilitado e o cálculo segue. Teste também complemento e observações.
+5. Frete: sem o token do Melhor Envio deve aparecer **"Frete de teste" R$ 50,00** com o aviso
+   "Cotação real indisponível no momento — valor de teste". Com o token configurado, devem aparecer
+   opções reais (a mais barata marcada) e o prazo.
+6. Troque o CEP ou a quantidade depois de calcular: o frete deve ser recalculado/invalidado e o
+   botão de pagamento só volta quando houver frete válido.
+7. Vá ao pagamento: o resumo mostra itens, frete, total e o card **Entrega** com endereço,
+   observações e prazo. O aviso "Pagamento de teste" aparece e nada é cobrado.
+8. Saia da conta: o carrinho do cabeçalho zera e voltar ao carrinho não mostra o endereço/frete
+   anteriores.
+9. Aviso de cookies: aparece na primeira visita; "Entendi" some com ele e ele não volta ao recarregar;
+   "Saiba mais" abre a política de privacidade.
+10. Rodapé de todas as páginas: links "Política de privacidade", "Trocas e entregas" e "Aviso de cookies", e o bloco "Dados da loja" (nome,
+    CNPJ provisório, endereço, WhatsApp, e-mail). Abra as duas páginas legais e leia.
+11. Abra um endereço que não existe (ex.: `.../Prisma_Site/nao-existe`): deve aparecer a tela 404 da
+    PRISMA com o visual do site. Teste também `erro.html?codigo=503`.
+12. Crie uma conta nova com um e-mail seu: o **e-mail de confirmação** deve chegar com o visual da
+    PRISMA e o link deve abrir `email-confirmado.html` (não `localhost`). Teste "Esqueci a senha".
+13. **CAPTCHA**: entrar, criar conta e esqueci a senha devem funcionar normalmente (o widget quase
+    sempre fica invisível). Se aparecer erro de verificação, olhar as chaves do Turnstile no
+    Supabase e na Cloudflare.
+14. Exclua a conta de teste pelo menu da conta e confirme que não consegue mais entrar.
+
+### 6.3 Limites do ambiente do Claude (nuvem)
+
+- O sandbox bloqueia hosts por padrão. Foram liberados `viacep.com.br` e `docs.melhorenvio.com.br`;
+  o Supabase responde normalmente.
+- **GitHub Pages e Cloudflare não abrem a partir da sessão na nuvem**: o site publicado e o CAPTCHA
+  real só podem ser testados pelo dono.
+- Não há Deno local: o TypeScript das funções só é checado no deploy do Supabase.
+- Nenhuma chamada real ao Melhor Envio foi feita (sem token).
