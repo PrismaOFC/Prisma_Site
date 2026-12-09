@@ -68,7 +68,7 @@ Legenda: **Pronto** = funciona e foi testado de ponta a ponta ou no serviço rea
 | Carrinho por usuário (visitante no navegador, logado na conta; soma ao entrar) | Pronto | Limites: 10 un. por produto, 50 produtos diferentes |
 | Endereço pelo CEP (ViaCEP), número / "Sem número", complemento, observações | Só simulação nos testes automáticos | O ViaCEP real foi consultado na pesquisa; no site publicado **não verificado** (branch sem merge) |
 | Frete (Edge Function `frete`) | No ar, **sem token do Melhor Envio** | Responde 503 e o site mostra **"Frete de teste" R$ 50,00** com o aviso "Cotação real indisponível no momento — valor de teste". **Nada foi testado contra a API real do Melhor Envio** |
-| Prazo de entrega | Só exemplo | "7 dias úteis (exemplo)" no frete de teste; com cotação real usa o prazo devolvido |
+| Prazo de entrega | Só exemplo | "7 dias úteis (exemplo)" no frete de teste e em Trocas e entregas (não aparece no rodapé); com cotação real usa o prazo devolvido |
 | Pagamento | Fictício | `pagamento.html` mostra resumo, entrega e um link de teste. Nenhum valor é cobrado |
 | Páginas legais (`privacidade.html`, `trocas-e-entregas.html`) e "Dados da loja" no rodapé | Pronto como **modelo** | CNPJ (`XX.XXX.XXX/XXX1-XX`) e razão social são **placeholders**; textos precisam de revisão jurídica |
 | Aviso de cookies (informativo, "Entendi" / "Saiba mais") | Pronto | Não há cookies de rastreio; se um dia houver analytics, vira consentimento |
