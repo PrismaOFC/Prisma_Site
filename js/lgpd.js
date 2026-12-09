@@ -66,7 +66,7 @@
     const nav = el('nav');
     nav.setAttribute('aria-label', 'Informações legais');
     const ul = el('ul', 'legal-links');
-    for (const [texto, href] of [['Política de privacidade', 'privacidade.html'], ['Trocas e entregas', 'trocas-e-entregas.html'], ['Aviso de cookies', 'privacidade.html#cookies']]) {
+    for (const [texto, href] of [['Trocas e entregas', 'trocas-e-entregas.html'], ['Política de privacidade', 'privacidade.html'], ['Aviso de cookies', 'privacidade.html#cookies']]) {
       const li = el('li');
       li.append(link(texto, raiz + href));
       ul.append(li);

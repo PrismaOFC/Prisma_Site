@@ -594,6 +594,8 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
   .legal-rodape .legal-dado{grid-column:span 2}
   .legal-rodape .legal-dado:nth-child(4){grid-column:2 / span 2}
   .legal-rodape .legal-dado:nth-child(5){grid-column:4 / span 2}
+  /* links: Política de privacidade no centro (alinhada ao CNPJ), os outros dois ao lado */
+  .legal-rodape .legal-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem 2rem;max-width:62rem;margin-inline:auto;text-align:center}
 }
 .legal-rodape .legal-dado dt{font-size:.8rem;font-weight:600;color:var(--muted)}
 .legal-rodape .legal-dado dd{color:#d9dae2}
