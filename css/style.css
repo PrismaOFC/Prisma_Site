@@ -462,6 +462,11 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .carrinho-aviso[hidden],.carrinho-carregando[hidden],.carrinho-layout[hidden]{display:none}
 .carrinho-aviso .btn{cursor:pointer;text-decoration:none}
 .carrinho-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:2.5rem;align-items:start}
+.carrinho-lista{min-width:0}
+.carrinho-barra{display:flex;justify-content:flex-end;align-items:center;min-height:2.2rem;margin-bottom:.6rem;font-family:Montserrat,sans-serif;font-size:.85rem;color:var(--muted)}
+.limpar-confirma[hidden],.carrinho-barra button[hidden]{display:none}
+.limpar-confirma{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+.limpar-confirma .btn{padding:.4rem .9rem;font-size:.8rem;cursor:pointer}
 .carrinho-itens{list-style:none;margin:0;padding:0;display:grid;gap:1rem;min-width:0}
 .item{display:grid;grid-template-columns:96px minmax(0,1fr) auto;grid-template-areas:"foto info total" "foto controles total";gap:.4rem 1.2rem;align-items:center;padding:1rem;border-radius:16px;background:var(--card);border:1px solid var(--line)}
 .item-foto{grid-area:foto;width:96px;aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:#11131b}
@@ -477,11 +482,11 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .item-btn{width:36px;height:36px;border:0;background:rgba(242,242,242,.05);color:var(--branco);font-size:1.1rem;cursor:pointer;transition:background .2s}
 .item-btn:hover:not(:disabled){background:rgba(242,242,242,.12)}
 .item-btn:disabled{opacity:.35;cursor:not-allowed}
-.item-btn:focus-visible,.item-remover:focus-visible,.res-cep input:focus-visible,.res-end input:focus-visible,.res-end textarea:focus-visible,.res-end .btn:focus-visible,.res-cep .btn:focus-visible,.frete-opcoes input:focus-visible{outline:2px solid var(--violeta);outline-offset:2px}
+.item-btn:focus-visible,.item-remover:focus-visible,.limpar-link:focus-visible,.limpar-confirma .btn:focus-visible,.res-cep input:focus-visible,.res-end input:focus-visible,.res-end textarea:focus-visible,.res-end .btn:focus-visible,.res-cep .btn:focus-visible,.frete-opcoes input:focus-visible{outline:2px solid var(--violeta);outline-offset:2px}
 .item-qtd-valor{min-width:2.4rem;text-align:center;font-family:Montserrat,sans-serif;font-weight:700}
-.item-remover{border:0;background:none;color:var(--muted);font:600 .85rem Montserrat,sans-serif;text-decoration:underline;cursor:pointer;padding:.3rem}
-.item-remover:hover:not(:disabled){color:var(--vermelho)}
-.item-remover:disabled{opacity:.4;cursor:not-allowed}
+.item-remover,.limpar-link{border:0;background:none;color:var(--muted);font:600 .85rem Montserrat,sans-serif;text-decoration:underline;cursor:pointer;padding:.3rem}
+.item-remover:hover:not(:disabled),.limpar-link:hover:not(:disabled){color:var(--vermelho)}
+.item-remover:disabled,.limpar-link:disabled{opacity:.4;cursor:not-allowed}
 .item-total{grid-area:total;font-family:Montserrat,sans-serif;font-size:1.05rem;white-space:nowrap}
 .carrinho-resumo{padding:1.6rem;border-radius:18px;background:var(--card);border:1px solid var(--line);position:static;font-family:Montserrat,sans-serif}
 .carrinho-resumo h2{font-size:1.1rem;margin-bottom:1.1rem;font-family:Montserrat,sans-serif;font-weight:700}

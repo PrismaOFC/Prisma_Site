@@ -89,7 +89,17 @@
       </div>
 
       <div class="carrinho-layout" id="carrinho-conteudo" hidden>
-        <ul class="carrinho-itens" id="carrinho-itens"></ul>
+        <div class="carrinho-lista">
+          <div class="carrinho-barra" id="carrinho-barra">
+            <button type="button" class="limpar-link" id="limpar-carrinho">Limpar carrinho</button>
+            <span class="limpar-confirma" id="limpar-confirma" hidden>
+              <span id="limpar-pergunta">Remover todos os itens?</span>
+              <button type="button" class="btn btn-ghost" id="limpar-sim">Sim, limpar</button>
+              <button type="button" class="btn btn-ghost" id="limpar-nao">Cancelar</button>
+            </span>
+          </div>
+          <ul class="carrinho-itens" id="carrinho-itens"></ul>
+        </div>
 
         <aside class="carrinho-resumo" id="carrinho-resumo" aria-label="Resumo do pedido">
           <h2>Resumo</h2>

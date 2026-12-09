@@ -1163,6 +1163,21 @@ teste('checkout: remover tira a linha e o resumo acompanha; vazio mostra mensage
   confere(!(await p.locator('#carrinho-conteudo').isVisible()), 'resumo visível com carrinho vazio');
 });
 
+teste('checkout: limpar carrinho pede confirmação, cancelar mantém e confirmar remove tudo', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }]);
+  await p.locator('#limpar-carrinho').click();
+  confere(await p.locator('#limpar-confirma').isVisible(), 'confirmação não apareceu');
+  await p.locator('#limpar-nao').click();
+  confere(!(await p.locator('#limpar-confirma').isVisible()), 'confirmação deveria fechar');
+  confere((await p.locator('#carrinho-itens li').count()) === 2, 'cancelar não deveria remover');
+  await p.locator('#limpar-carrinho').click();
+  await p.locator('#limpar-sim').click();
+  await p.locator('#carrinho-vazio').waitFor({ state: 'visible' });
+  confere((await lerCarrinhoLocal(p)) === null, 'localStorage deveria estar vazio');
+  confere(!(await p.locator('#carrinho-conteudo').isVisible()), 'resumo visível com carrinho vazio');
+});
+
 teste('checkout: CEP com menos de 8 dígitos dá erro no campo; CEP válido mostra frete e total', async b => {
   const p = await novaPagina(b, 'desktop');
   await abrirCarrinho(p, [{ id: SUP, quantidade: 3 }]);

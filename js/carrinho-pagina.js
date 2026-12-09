@@ -150,6 +150,27 @@
     carregar();
   }
 
+  // ---------- limpar carrinho (com confirmação) ----------
+  function confirmarLimpar(aberto) {
+    $('limpar-confirma').hidden = !aberto;
+    $('limpar-carrinho').hidden = aberto;
+    if (aberto) $('limpar-nao').focus(); else $('limpar-carrinho').focus();
+  }
+  $('limpar-carrinho').addEventListener('click', () => confirmarLimpar(true));
+  $('limpar-nao').addEventListener('click', () => confirmarLimpar(false));
+  $('limpar-sim').addEventListener('click', async () => {
+    if (ocupado) return;
+    ocupado = true;
+    const botoes = $('carrinho-barra').querySelectorAll('button');
+    botoes.forEach(b => { b.disabled = true; });
+    try { await CARRINHO.limpar(); } catch { /* js/carrinho.js já avisa */ }
+    botoes.forEach(b => { b.disabled = false; });
+    ocupado = false;
+    $('limpar-confirma').hidden = true;
+    $('limpar-carrinho').hidden = false;
+    carregar();
+  });
+
   const assinatura = () => lista.map(i => `${i.id}:${i.quantidade}`).sort().join(',');
 
   // ---------- resumo ----------

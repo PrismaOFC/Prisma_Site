@@ -12,6 +12,7 @@
      await PRISMA_CARRINHO.adicionar(id, 1) → true/false (não mostra o toast de "adicionado")
      await PRISMA_CARRINHO.definir(id, 3)   → 0 remove
      await PRISMA_CARRINHO.remover(id)
+     await PRISMA_CARRINHO.limpar()         → remove todos os itens de uma vez; true/false
      await PRISMA_CARRINHO.contar()         → soma das quantidades
    Depois de cada mudança: document dispara CustomEvent('prisma:carrinho', {detail: {total}}).
    Ao sair ou entrar na conta o evento leva também motivo: 'sair' | 'entrar' (a página do
@@ -155,6 +156,37 @@
     });
   }
 
+  // Esvazia o carrinho (visitante: navegador; logado: um carrinho_definir 0 por item).
+  // Devolve true se ficou vazio; se o servidor falhar no meio, avisa e devolve false.
+  function limpar() {
+    return emFila(async () => {
+      const conta = await logado();
+      let atual;
+      try { atual = conta ? await lerServidor() : lerLocal(); }
+      catch { avisar(MSG_FALHA, 'erro'); return false; }
+      if (!atual.length) return true;
+      if (!conta) {
+        if (!gravarLocal([])) { avisar(MSG_FALHA, 'erro'); return false; }
+        anunciar(0);
+        return true;
+      }
+      let restantes = atual;
+      for (const { id } of atual) {
+        let error;
+        try { ({ error } = await window.sb.rpc('carrinho_definir', { p_produto: id, p_quantidade: 0 })); }
+        catch (e) { error = e || true; }
+        if (error) {
+          avisarErroServidor(error);
+          anunciar(somar(restantes));
+          return false;
+        }
+        restantes = restantes.filter(i => i.id !== id);
+      }
+      anunciar(0);
+      return true;
+    });
+  }
+
   const remover = id => definir(id, 0);
   const contar = async () => somar(await itens());
 
@@ -260,7 +292,7 @@
     anunciar(somar(lerLocal()), 'sair');
   }
 
-  window.PRISMA_CARRINHO = Object.freeze({ itens, adicionar, definir, remover, contar });
+  window.PRISMA_CARRINHO = Object.freeze({ itens, adicionar, definir, remover, limpar, contar });
 
   document.addEventListener('prisma:carrinho', e => {
     pedido++;   // descarta releituras antigas ainda em andamento
