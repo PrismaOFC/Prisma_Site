@@ -576,6 +576,21 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .legal-dado dt{font-weight:600;color:#c9cad3}
 .legal-dado dd{margin:0;min-width:0}
 .footer-login .legal-rodape{max-width:52rem;margin-inline:auto;padding-inline:16px;margin-bottom:1rem}
+/* Rodapé legal distribuído pela largura e centralizado (links numa linha; dados em até 2 linhas no computador) */
+.legal-rodape{text-align:center;gap:1.6rem}
+.legal-rodape .legal-links{justify-content:center;gap:.6rem 2.8rem}
+.legal-rodape .legal-titulo{text-align:center;margin-bottom:1.1rem}
+.legal-rodape .legal-dados{display:flex;flex-wrap:wrap;justify-content:center;gap:1.3rem 3.2rem}
+.legal-rodape .legal-dado{flex:0 1 17rem;flex-direction:column;align-items:center;gap:.2rem;text-align:center}
+.legal-rodape .legal-dado:nth-child(3){flex-basis:28rem}   /* o endereço é o mais longo */
+.legal-rodape .legal-dado dt{font-size:.8rem;font-weight:600;color:var(--muted)}
+.legal-rodape .legal-dado dd{color:#d9dae2}
+.legal-rodape ~ .copy{text-align:center}
+@media (max-width:560px){
+  .legal-rodape .legal-dados{gap:1rem 1.2rem}
+  .legal-rodape .legal-dado{flex:0 1 calc(50% - .6rem);min-width:0}
+  .legal-rodape .legal-dado:nth-child(3),.legal-rodape .legal-dado:nth-child(5){flex-basis:100%}   /* endereço e e-mail em linha inteira */
+}
 
 /* Páginas legais (privacidade.html e trocas-e-entregas.html) */
 .legal-pagina{flex:1;padding:110px 0 70px}
