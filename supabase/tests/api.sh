@@ -13,6 +13,9 @@ nega "apagar perfis"                 "$(req -X DELETE "$U/rest/v1/perfis?usuario
 nega "rpc srv_email_do_usuario"      "$(req -X POST "$U/rest/v1/rpc/srv_email_do_usuario" --data '{"p_usuario":"teste_ok"}')"
 nega "rpc srv_limpar_falhas"         "$(req -X POST "$U/rest/v1/rpc/srv_limpar_falhas" --data '{"p":"x"}')"
 nega "rpc meu_perfil sem login"      "$(req -X POST "$U/rest/v1/rpc/meu_perfil" --data '{}')"
+nega "ler tabela produtos"           "$(req "$U/rest/v1/produtos?select=*")"
+nega "mudar preço em produtos"      "$(req -X PATCH "$U/rest/v1/produtos?id=eq.vaso-geometrico" --data '{"preco_centavos":1}')"
+nega "rpc carrinho_orcar sem login" "$(req -X POST "$U/rest/v1/rpc/carrinho_orcar" --data '{}')"
 nega "rpc private.chave (schema)"    "$(req -X POST "$U/rest/v1/rpc/chave" -H "Content-Profile: private" --data '{}')"
 # injection pela API: só pode responder booleanos, sem erro de SQL
 for carga in "' OR 1=1 --" "teste_ok' --" "x'); DROP TABLE perfis; --" "%"; do
