@@ -1,5 +1,5 @@
 /* Página de login: abas, validação, cadastro, entrar, recuperar senha.
-   Depende de js/supabase.js (window.sb), js/config.js e js/toast.js. */
+   Depende de js/supabase.js (window.sb), js/config.js, js/toast.js, js/captcha.js (PRISMA_CAPTCHA) e js/senha.js (PRISMA_SENHA). */
 (function () {
   const sb = window.sb;
   const hashInicial = location.hash;               // lido antes do Supabase limpar a URL
@@ -15,7 +15,8 @@
     paineis.forEach(p => { $('painel-' + p).hidden = p !== nome; });
     const abas = document.querySelector('.login-abas');
     abas.hidden = !(nome === 'entrar' || nome === 'criar');
-    [['entrar', $('aba-entrar')], ['criar', $('aba-criar')]].forEach(([p, aba]) => {
+    ['entrar', 'criar'].forEach(p => {
+      const aba = $('aba-' + p);
       aba.setAttribute('aria-selected', String(p === nome));
       aba.tabIndex = p === nome ? 0 : -1;
     });

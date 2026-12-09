@@ -1,6 +1,6 @@
 /* =====================================================================
    PRISMA — Comportamentos comuns a todas as páginas
-   Usado por: index.html e categoria.html.
+   Usado por: todas as páginas do site.
    Carregado com "defer" no <head>: roda depois que o HTML foi lido.
    Em categoria.html ele vem DEPOIS de js/categoria.js, para que os
    cards de modelos já existam quando a animação de entrada for ligada.

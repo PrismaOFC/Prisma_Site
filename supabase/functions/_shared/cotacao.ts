@@ -23,7 +23,7 @@ export type Item = { id: string; quantidade: number };
 export type Opcao = { id: string; nome: string; empresa: string; preco: number; prazoMin: number | null; prazoMax: number | null };
 export type Validacao = { ok: true; cep: string; itens: Item[] } | { ok: false; erro: string };
 
-const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+export const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 export function validarEntrada(corpo: unknown): Validacao {
   if (!ehObjeto(corpo)) return { ok: false, erro: "Requisição inválida." };

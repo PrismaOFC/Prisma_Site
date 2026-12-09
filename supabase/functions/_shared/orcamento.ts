@@ -3,7 +3,7 @@
 // O preço vem sempre do banco (função carrinho_orcar); da requisição só se usam cep, ids,
 // quantidades e a opção de frete escolhida (id + preço que a pessoa viu).
 // Só sintaxe TypeScript "apagável", para o Node rodar os testes com --experimental-strip-types.
-import { validarEntrada, type Item, type Opcao } from "./cotacao.ts";
+import { ehObjeto, validarEntrada, type Item, type Opcao } from "./cotacao.ts";
 
 export const MAX_PRECO_CENTAVOS = 10_000_000;
 // Frete de teste: só vale enquanto o token do Melhor Envio não está configurado.
@@ -22,7 +22,6 @@ export type Orcamento = {
 export type Recusa = { status: 409; corpo: { erro: "itens_mudaram" | "produto_indisponivel" | "frete_mudou"; mensagem: string; produtos?: string[] } };
 export type Resultado = { status: 200; corpo: Orcamento } | Recusa;
 
-const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const centavosOk = (v: unknown, min: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min && v <= MAX_PRECO_CENTAVOS;
 const ID_OPCAO = /^[^\u0000-\u001f\u007f]{1,60}$/;
 

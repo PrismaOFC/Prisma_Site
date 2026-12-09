@@ -51,6 +51,7 @@ Deno.serve(async (req) => {
   const h = cors(req.headers.get("Origin"));
   const responde = (status: number, corpo: unknown) => respondeJson(h, status, corpo);
   const indisponivel = () => responde(503, { erro: "orcamento_indisponivel", mensagem: MSG_INDISPONIVEL });
+  const naoAutenticado = () => responde(401, { erro: "nao_autenticado", mensagem: MSG_LOGIN });
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   const lido = await lerJson(req, h);
@@ -59,10 +60,10 @@ Deno.serve(async (req) => {
   if (!v.ok) return responde(400, { erro: v.erro });
 
   const auth = req.headers.get("Authorization") ?? "";
-  if (!/^Bearer [A-Za-z0-9._~+\/=-]{20,4096}$/.test(auth)) return responde(401, { erro: "nao_autenticado", mensagem: MSG_LOGIN });
+  if (!/^Bearer [A-Za-z0-9._~+\/=-]{20,4096}$/.test(auth)) return naoAutenticado();
   const apikey = Deno.env.get("SUPABASE_ANON_KEY") ?? req.headers.get("apikey") ?? "";
   const linhas = await lerCarrinho(auth, apikey);
-  if (linhas === "login") return responde(401, { erro: "nao_autenticado", mensagem: MSG_LOGIN });
+  if (linhas === "login") return naoAutenticado();
   if (linhas === "falha") return indisponivel();
 
   // Carrinho diferente ou produto fora de venda: responde antes de chamar o Melhor Envio.

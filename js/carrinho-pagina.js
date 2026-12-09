@@ -177,11 +177,12 @@
     carregar();
   });
 
+  const totalItens = () => lista.reduce((t, i) => t + i.quantidade, 0);
   const assinatura = () => lista.map(i => `${i.id}:${i.quantidade}`).sort().join(',');
 
   // ---------- resumo ----------
   function desenharResumo() {
-    const n = lista.reduce((t, i) => t + i.quantidade, 0);
+    const n = totalItens();
     const subtotal = lista.reduce((t, i) => t + CAT.produto(i.id).precoCentavos * i.quantidade, 0);   // centavos
     $('res-subtotal-rotulo').textContent = `Subtotal (${rotuloItens(n)})`;
     $('res-subtotal').textContent = brlC(subtotal);
@@ -210,9 +211,8 @@
     try { itens = await CARRINHO.itens(); }
     catch { estado('erro'); return; }   // erro do servidor: não finge que o carrinho está vazio
     lista = itens;
-    if (frete && !frete.opcao.teste) {   // a cotação real depende dos itens; a de teste vale sempre
-      if (assinatura() !== frete.assinatura) invalidar('Itens mudaram: calcule o frete de novo.');
-    }
+    // a cotação real depende dos itens; a de teste vale sempre
+    if (frete && !frete.opcao.teste && assinatura() !== frete.assinatura) invalidar('Itens mudaram: calcule o frete de novo.');
     if (!lista.length) { estado('vazio'); return; }
     desenhar();
   }
@@ -409,7 +409,7 @@
     botao.disabled = false; botao.textContent = 'Calcular frete';
     if (!mesmosCampos(enviado, camposAtuais())) return;   // endereço/número/complemento mudaram: resposta de outro endereço
     if (sig !== assinatura()) { aviso('Itens mudaram: calcule o frete de novo.'); return; }
-    if (r.tipo === 'erro') { opcoes = []; frete = null; gravarFrete(null); erroFrete(r.mensagem); desenharOpcoes(); desenharResumo(); return; }
+    if (r.tipo === 'erro') { invalidar(''); erroFrete(r.mensagem); return; }
     let assin = null;
     if (r.tipo === 'real') { opcoes = r.opcoes; assin = sig; }
     else { opcoes = [copiaOpcao(OPCAO_TESTE)]; aviso('Cotação real indisponível no momento — valor de teste.'); }
@@ -544,8 +544,7 @@
     if (!e.detail) return;
     if (e.detail.motivo === 'sair') limparFrete();
     if (ocupado) return;
-    const atual = lista.reduce((t, i) => t + i.quantidade, 0);
-    if (e.detail.motivo || e.detail.total !== atual) carregar();
+    if (e.detail.motivo || e.detail.total !== totalItens()) carregar();
   });
   addEventListener('storage', e => { if (!ocupado && (e.key === 'prisma-carrinho' || e.key === null)) carregar(); });
 
