@@ -35,7 +35,7 @@ function sessaoFalsa() {
     user: { id: 'u1', email: 'ana@x.com', aud: 'authenticated', role: 'authenticated' } });
 }
 
-async function novaPagina(browser, tela, { sessao, perfil, rotas = {} } = {}) {
+async function novaPagina(browser, tela, { sessao, perfil, rotas = {}, avisoCookies = false } = {}) {   // avisoCookies:true = não marca o aviso como visto
   const ctx = await browser.newContext({ viewport: TELAS[tela] });
   ctx.setDefaultTimeout(5000);
   const page = await ctx.newPage();
@@ -47,6 +47,8 @@ async function novaPagina(browser, tela, { sessao, perfil, rotas = {} } = {}) {
   await page.exposeFunction('__resetCaptcha', () => { page.captchaResets++; });
   await page.route('https://challenges.cloudflare.com/**', route => route.fulfill({ status: 200, contentType: 'text/javascript', body: TURNSTILE_FALSO }));
   if (sessao) await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [CHAVE_SESSAO, sessao]);
+  // o aviso de cookies cobre a base da tela: por padrão já vem "visto" para não atrapalhar os outros testes
+  if (!avisoCookies) await ctx.addInitScript(() => { try { localStorage.setItem('prisma-aviso-cookies', '1'); } catch {} });
   return page;
 }
 
@@ -2081,6 +2083,270 @@ teste('checkout: mudança de outra chave do navegador não redesenha a lista', a
   confere(await p.locator('#carrinho-itens li[data-marca]').count() === 1, 'redesenhou por outra chave');
   await p.evaluate(k => dispatchEvent(new StorageEvent('storage', { key: k })), CHAVE_CARRINHO);
   await p.waitForFunction(() => !document.querySelector('#carrinho-itens li[data-marca]'));
+});
+
+// ---------- LGPD: dados da loja, rodapé legal, aviso de cookies, páginas legais ----------
+const RAIZ_SITE = path.join(__dirname, '..');
+const lerArq = f => fs.readFileSync(path.join(RAIZ_SITE, f), 'utf8');
+const AVISO_TEXTO = 'Usamos apenas armazenamento essencial (login, carrinho e segurança do CAPTCHA). Não usamos cookies de publicidade nem de rastreio.';
+const AVISO = '[role="region"][aria-label="Aviso de cookies"]';
+const PAGINAS_LGPD = ['index.html', 'categoria.html?c=setup', 'produto.html?p=vaso-geometrico', 'carrinho.html', 'pagamento.html', 'login.html',
+  'email-confirmado.html', 'redefinir-senha.html', 'erro.html?codigo=500', 'privacidade.html', 'trocas-e-entregas.html'];
+const PAGINAS_COMPLETAS = [...PAGINAS_LGPD, '404.html'];
+// Serve a 404.html em um endereço fundo (como o GitHub Pages faz) e uma loja.js com o e-mail trocado
+async function servir404Fundo(p) {
+  const html = lerArq('404.html');
+  await p.route(`${BASE}/lugar/que/nao/existe`, r => r.fulfill({ status: 404, contentType: 'text/html', body: html }));
+  return `${BASE}/lugar/que/nao/existe`;
+}
+async function comEmailLoja(p, email) {
+  const js = lerArq('js/loja.js').replace(/email:\s*'[^']*'/, `email: '${email}'`);
+  await p.route('**/js/loja.js', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: js }));
+}
+async function abrirLgpd(p, u) {
+  await p.goto(u === '404.html' ? await servir404Fundo(p) : `${BASE}/${u}`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+}
+
+teste('lgpd: loja.js expõe os dados fixos da loja', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/privacidade.html`);
+  const L = await p.evaluate(() => JSON.parse(JSON.stringify(window.PRISMA_LOJA)));
+  confere(L.nome === 'PRISMA' && L.razaoSocial === 'PRISMA (razão social a preencher)', 'nome/razão social');
+  confere(L.cnpj === 'XX.XXX.XXX/XXX1-XX', 'cnpj');
+  confere(JSON.stringify(L.endereco) === JSON.stringify({ logradouro: 'Rua I', numero: '99', complemento: 'Sala 01 — 1º andar', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', cep: '02859-210' }), 'endereço');
+  confere(L.whatsapp.numero === '5511967429055' && L.whatsapp.exibicao === '(11) 96742-9055', 'whatsapp');
+  confere(L.prazoEntregaExemplo === '7 dias úteis' && L.arrependimentoDias === 7 && L.atualizadoEm === '2026-12-09', 'prazo/arrependimento/data');
+  confere(typeof L.email === 'string', 'campo email');
+});
+
+for (const u of PAGINAS_COMPLETAS) {
+  teste(`lgpd: aviso de cookies na primeira visita, com texto exato e link — ${u}`, async b => {
+    const p = await novaPagina(b, 'desktop', { avisoCookies: true });
+    await abrirLgpd(p, u);
+    const av = p.locator(AVISO);
+    await av.waitFor({ state: 'visible' });
+    confere((await av.locator('p').first().textContent()).trim() === AVISO_TEXTO, 'texto do aviso: ' + await av.textContent());
+    const mais = av.locator('a', { hasText: 'Saiba mais' });
+    confere((await mais.getAttribute('href')).endsWith('privacidade.html#cookies'), 'link Saiba mais: ' + await mais.getAttribute('href'));
+    confere((await av.locator('button').textContent()).trim() === 'Entendi', 'botão Entendi');
+    confere(await av.locator('button').evaluate(e => e.type) === 'button', 'tipo do botão');
+    // a 404.html é servida com status 404: o navegador registra só isso como "erro" no console
+    confere(p.erros.filter(m => !(u === '404.html' && /status of 404/.test(m))).length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+
+  teste(`lgpd: rodapé legal com links e dados da loja — ${u}`, async b => {
+    const p = await novaPagina(b, 'desktop');
+    await abrirLgpd(p, u);
+    const bloco = p.locator('footer .legal-rodape').first();
+    confere(await p.locator('.legal-rodape').count() === 1, 'bloco legal deve existir uma vez');
+    confere(await p.evaluate(() => document.querySelector('.legal-rodape').closest('footer') === document.querySelector('footer')), 'fora do primeiro <footer>');
+    const t = (await bloco.innerText()).replace(/\s+/g, ' ');
+    for (const trecho of ['Política de privacidade', 'Trocas e entregas', 'Aviso de cookies', 'Dados da loja', 'XX.XXX.XXX/XXX1-XX', 'CNPJ',
+      'Rua I', '99', 'Sala 01 — 1º andar', 'Jardim Vitória Régia (Zona Norte)', 'São Paulo', 'SP', '02859-210', '(11) 96742-9055',
+      'Prazo de entrega: 7 dias úteis (exemplo)']) confere(t.includes(trecho), `falta "${trecho}" em: ${t}`);
+    const hrefs = await bloco.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')));
+    confere(hrefs.some(h => h.endsWith('privacidade.html')) && hrefs.some(h => h.endsWith('trocas-e-entregas.html')) && hrefs.some(h => h.endsWith('privacidade.html#cookies')), 'links legais: ' + hrefs);
+    const wa = await bloco.locator('a[href^="https://wa.me/"]').getAttribute('href');
+    confere(wa === 'https://wa.me/5511967429055', 'link do WhatsApp: ' + wa);
+    confere(p.erros.filter(m => !(u === '404.html' && /status of 404/.test(m))).length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+}
+
+teste('lgpd: e-mail só aparece quando preenchido (mailto montado em tempo de execução)', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await comEmailLoja(p, 'teste@exemplo.invalid');
+  await p.goto(`${BASE}/trocas-e-entregas.html`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  const m = p.locator('.legal-rodape a[href^="mailto:"]');
+  confere(await m.getAttribute('href') === 'mailto:teste@exemplo.invalid' && (await m.textContent()) === 'teste@exemplo.invalid', 'mailto do rodapé');
+  confere(await p.locator('main a[href="mailto:teste@exemplo.invalid"]').count() >= 1, 'e-mail no corpo da página');
+  const p2 = await novaPagina(b, 'desktop');
+  await comEmailLoja(p2, '');
+  for (const u of ['trocas-e-entregas.html', 'privacidade.html', 'index.html']) {
+    await p2.goto(`${BASE}/${u}`);
+    await p2.waitForFunction(() => document.querySelector('.legal-rodape'));
+    confere(await p2.locator('a[href^="mailto:"]').count() === 0, 'mailto com e-mail vazio em ' + u);
+    confere(!/e-?mail/i.test(await p2.locator('.legal-rodape').innerText()), 'linha de e-mail com campo vazio em ' + u);
+  }
+  await p2.goto(`${BASE}/privacidade.html`);
+  await p2.waitForFunction(() => document.querySelector('.legal-rodape'));
+  confere(!/undefined|null/.test(await p2.locator('main').innerText()), 'undefined/null na página');
+});
+
+teste('lgpd: "Entendi" guarda a escolha, some e não volta ao recarregar', async b => {
+  const p = await novaPagina(b, 'desktop', { avisoCookies: true });
+  await p.goto(`${BASE}/index.html`);
+  await p.locator(AVISO).waitFor({ state: 'visible' });
+  confere(await p.evaluate(() => localStorage.getItem('prisma-aviso-cookies')) === null, 'guardou antes do clique');
+  await p.locator(AVISO).getByRole('button', { name: 'Entendi' }).click();
+  await p.locator(AVISO).waitFor({ state: 'detached' });
+  confere(await p.evaluate(() => localStorage.getItem('prisma-aviso-cookies')) === '1', 'não guardou');
+  confere(await p.evaluate(() => getComputedStyle(document.body).paddingBottom) === '0px', 'padding do corpo ficou');
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  await p.waitForTimeout(300);
+  confere(await p.locator(AVISO).count() === 0, 'voltou após recarregar');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('lgpd: aviso é acessível pelo teclado e tem foco visível', async b => {
+  const p = await novaPagina(b, 'desktop', { avisoCookies: true });
+  await p.goto(`${BASE}/index.html`);
+  await p.locator(AVISO).waitFor({ state: 'visible' });
+  await p.locator(AVISO + ' a').focus();
+  confere(await p.locator(AVISO + ' a').evaluate(e => e === document.activeElement), 'link não recebe foco');
+  await p.keyboard.press('Tab');
+  confere(await p.locator(AVISO + ' button').evaluate(e => e === document.activeElement), 'Tab não chegou no botão');
+  confere(await p.locator(AVISO + ' button').evaluate(e => getComputedStyle(e).outlineStyle !== 'none' && parseFloat(getComputedStyle(e).outlineWidth) >= 2), 'sem contorno de foco');
+  await p.keyboard.press('Enter');
+  await p.locator(AVISO).waitFor({ state: 'detached' });
+});
+
+teste('lgpd: links do rodapé funcionam (200) a partir de um endereço fundo da 404', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(await servir404Fundo(p));
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  const hrefs = await p.locator('.legal-rodape a[href]:not([href^="https://wa.me"]):not([href^="mailto:"])').evaluateAll(as => as.map(a => a.href));
+  confere(hrefs.length >= 3, 'poucos links: ' + hrefs);
+  for (const h of hrefs) {
+    confere(h.startsWith(`${BASE}/`) && !h.includes('/lugar/'), 'link relativo à pasta errada: ' + h);
+    const r = await p.request.get(h.split('#')[0]);
+    confere(r.status() === 200, `${h} => ${r.status()}`);
+  }
+  confere(await p.locator('footer .legal-rodape').count() === 1, 'rodapé legal');
+  const css = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  confere(css === 'rgb(8, 9, 13)', 'CSS');
+});
+
+teste('lgpd: aviso vem acima do conteúdo e abaixo dos avisos (toast) e do diálogo de excluir conta', async b => {
+  const p = await novaPagina(b, 'celular', { avisoCookies: true, sessao: sessaoFalsa(), perfil: PERFIL });
+  await p.goto(`${BASE}/index.html`);
+  await p.locator(AVISO).waitFor({ state: 'visible' });
+  await p.waitForFunction(() => window.toast);
+  await p.evaluate(() => window.toast('Olá', 'sucesso'));
+  const z = await p.evaluate(a => ({
+    aviso: +getComputedStyle(document.querySelector(a)).zIndex,
+    cab: +getComputedStyle(document.querySelector('header')).zIndex,
+    toasts: +getComputedStyle(document.querySelector('.toasts')).zIndex }), AVISO);
+  confere(z.aviso > z.cab, `aviso (${z.aviso}) deve ficar acima do cabeçalho (${z.cab})`);
+  confere(z.aviso < z.toasts, `aviso (${z.aviso}) deve ficar abaixo dos toasts (${z.toasts})`);
+  await abrirExcluir(p);
+  const topo = await p.evaluate(() => {
+    const r = document.querySelector('#dialogo-excluir .excluir-confirmar').getBoundingClientRect();
+    const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return e && !!e.closest('#dialogo-excluir');
+  });
+  confere(topo, 'o aviso cobre o diálogo de excluir conta');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('lgpd: toast aparece por cima do aviso', async b => {
+  const p = await novaPagina(b, 'celular', { avisoCookies: true });
+  await p.goto(`${BASE}/index.html`);
+  await p.waitForFunction(() => window.toast);
+  await p.locator(AVISO).waitFor({ state: 'visible' });
+  await p.evaluate(() => window.toast('Olá', 'sucesso'));
+  const t = p.locator('.toast').first();
+  await t.waitFor({ state: 'visible' });
+  const r = await t.boundingBox();
+  const topo = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.toast'), [r.x + r.width / 2, r.y + r.height / 2]);
+  confere(topo, 'toast coberto');
+});
+
+teste('lgpd: no celular o aviso não esconde o botão "Ir para o pagamento" nem o fim da página', async b => {
+  const p = await novaPagina(b, 'celular', { avisoCookies: true });
+  await abrirCarrinho(p, [{ id: SUP, quantidade: 2 }]);
+  await p.locator(AVISO).waitFor({ state: 'visible' });
+  const alturaAviso = await p.locator(AVISO).evaluate(e => e.getBoundingClientRect().height);
+  confere(alturaAviso < 260, 'aviso grande demais no celular: ' + alturaAviso);
+  confere(await p.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom)) >= alturaAviso - 1, 'corpo sem padding para o aviso');
+  await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await p.waitForTimeout(150);
+  const f = await p.locator('footer').first().boundingBox();
+  const a = await p.locator(AVISO).boundingBox();
+  confere(f.y + f.height <= a.y + 1, `aviso cobre o rodapé (rodapé termina em ${f.y + f.height}, aviso começa em ${a.y})`);
+  // o botão do pagamento, rolado até o fim da área útil, fica livre
+  await p.locator('#ir-pagamento').scrollIntoViewIfNeeded();
+  const livre = await p.evaluate(a => {
+    const r = document.getElementById('ir-pagamento').getBoundingClientRect();
+    return r.bottom <= document.querySelector(a).getBoundingClientRect().top || r.top >= document.querySelector(a).getBoundingClientRect().bottom;
+  }, AVISO);
+  confere(livre, 'aviso sobre o botão Ir para o pagamento');
+});
+
+for (const u of ['privacidade.html', 'trocas-e-entregas.html']) {
+  teste(`lgpd: página legal ${u} — um h1, indexável, CSP sem inline, scripts certos`, async b => {
+    const p = await novaPagina(b, 'desktop');
+    await p.goto(`${BASE}/${u}`);
+    await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+    confere(await p.locator('h1').count() === 1, 'h1 deve ser único');
+    confere(await p.locator('main h2').count() >= 3, 'poucas seções');
+    confere(await p.evaluate(() => document.querySelector('meta[name="robots"]')) === null, 'não deve ter noindex');
+    const csp = await p.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
+    confere(/default-src 'self'/.test(csp) && /object-src 'none'/.test(csp) && /connect-src 'none'/.test(csp) && !/unsafe-inline/.test(csp), 'CSP: ' + csp);
+    const html = lerArq(u);
+    confere(!/<script(?![^>]*\bsrc=)/i.test(html) && !/<style/i.test(html) && !/\sstyle=/i.test(html) && !/\son[a-z]+=/i.test(html), 'script/estilo inline');
+    const srcs = [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
+    confere(JSON.stringify(srcs) === JSON.stringify(['js/loja.js', 'js/lgpd.js', 'js/main.js']), 'scripts: ' + srcs);
+    confere(!/supabase/.test(html), 'não deve carregar Supabase');
+    confere((await p.title()).startsWith('PRISMA') && await p.evaluate(() => !!document.querySelector('meta[name="description"]')), 'título/descrição');
+    confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+  });
+
+  for (const tela of Object.keys(TELAS)) {
+    teste(`lgpd: página legal ${u} sem rolagem lateral e legível (${tela})`, async b => {
+      const p = await novaPagina(b, tela, { avisoCookies: true });
+      await p.goto(`${BASE}/${u}`);
+      await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+      confere(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'rolagem lateral');
+      const col = await p.locator('main .legal-texto').evaluate(e => ({ w: e.getBoundingClientRect().width, max: parseFloat(getComputedStyle(e).maxWidth), cor: getComputedStyle(e).color }));
+      confere(col.w <= 52 * 16 + 1 && col.max <= 52 * 16, 'coluna larga demais: ' + JSON.stringify(col));
+      const fora = await p.evaluate(() => [...document.querySelectorAll('main *, .legal-rodape *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '.' + e.className).slice(0, 3));
+      confere(fora.length === 0, 'elementos fora da tela: ' + fora);
+    });
+  }
+}
+
+teste('lgpd: privacidade.html tem as seções, âncoras e fatos verificados no código', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/privacidade.html`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  for (const id of ['controlador', 'dados-coletados', 'finalidades', 'compartilhamento', 'retencao', 'direitos', 'seguranca', 'cookies', 'criancas', 'mudancas'])
+    confere(await p.locator('main h2#' + id).count() === 1, 'falta a seção #' + id);
+  const t = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
+  for (const trecho of ['Lei 13.709/2018', 'XX.XXX.XXX/XXX1-XX', '02859-210', '(11) 96742-9055', 'sb-', '-auth-token', 'prisma-carrinho', 'prisma-aviso-cookies', 'prisma-frete', 'prisma-pedido-',
+    'Turnstile', 'Supabase', 'Google Fonts', 'ViaCEP', 'Melhor Envio', 'WhatsApp', 'art. 18', 'AES-256', 'Excluir conta', 'publicidade', '09/12/2026'])
+    confere(t.includes(trecho), `privacidade sem "${trecho}"`);
+  // âncora #cookies leva à seção
+  await p.goto(`${BASE}/privacidade.html#cookies`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  await p.waitForFunction(() => { const t = document.getElementById('cookies').getBoundingClientRect().top; return t >= 0 && t < innerHeight; });
+});
+
+teste('lgpd: trocas-e-entregas.html traz frete, prazo de exemplo, arrependimento e defeitos', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/trocas-e-entregas.html`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  for (const id of ['frete', 'arrependimento', 'trocas', 'como-solicitar', 'dados-da-loja'])
+    confere(await p.locator('main h2#' + id).count() === 1, 'falta a seção #' + id);
+  const t = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
+  for (const trecho of ['7 dias úteis', 'exemplo', 'art. 49', '7 dias corridos', 'recebimento', 'frete', 'art. 26', '30 dias', '90 dias', 'WhatsApp', 'XX.XXX.XXX/XXX1-XX', '02859-210'])
+    confere(t.includes(trecho), `trocas sem "${trecho}"`);
+});
+
+teste('lgpd: lgpd.js não usa innerHTML e o e-mail só existe em js/loja.js', async b => {
+  const js = lerArq('js/lgpd.js');
+  confere(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(js), 'lgpd.js usa HTML como texto');
+  confere(!/<script|eval\(|new Function/.test(js), 'lgpd.js com código perigoso');
+  const arquivos = [];
+  const varrer = d => { for (const e of fs.readdirSync(path.join(RAIZ_SITE, d), { withFileTypes: true })) {
+    const rel = path.posix.join(d, e.name);
+    if (e.isDirectory()) { if (!['node_modules', '.git', 'vendor', 'assets', 'docs', 'tests'].includes(e.name) && !e.name.startsWith('.')) varrer(rel); }
+    else if (/\.(html|js|css|ts|sql|md)$/.test(e.name)) arquivos.push(rel); } };
+  varrer('.');
+  const vazou = arquivos.filter(f => f !== 'js/loja.js' && /@gmail\.com|mailto:[^"'$]*@/i.test(lerArq(f)));
+  confere(vazou.length === 0, 'e-mail literal fora de loja.js: ' + vazou);
 });
 
 // ---------- execução ----------

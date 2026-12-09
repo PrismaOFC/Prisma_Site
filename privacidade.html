@@ -1,0 +1,175 @@
+<!doctype html>
+<!--
+  PRISMA — Política de Privacidade (privacidade.html)
+  Texto em HTML estático; os dados da loja (CNPJ, endereço, contato, datas) entram por js/lgpd.js
+  a partir de js/loja.js (trechos marcados com data-loja...). Modelo para revisão jurídica antes do lançamento.
+  Arquivos ligados: css/style.css (seção 20), js/loja.js, js/lgpd.js, js/main.js
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>PRISMA — Política de Privacidade</title>
+<meta name="description" content="Política de Privacidade da PRISMA (LGPD): quais dados usamos, para quê, com quem compartilhamos e como exercer seus direitos.">
+<link rel="icon" href="assets/simbolo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Montserrat:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script src="js/loja.js" defer></script>
+<script src="js/lgpd.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body class="pagina-login" data-raiz="">
+
+<header id="top" class="scrolled">
+  <nav class="wrap nav-login" aria-label="Principal">
+    <a href="index.html" class="logo" aria-label="PRISMA — início"><img src="assets/logo.png" alt="PRISMA"></a>
+    <a href="index.html" class="voltar-site">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      Voltar ao site
+    </a>
+  </nav>
+</header>
+
+<main class="legal-pagina">
+<div class="wrap">
+<article class="legal-texto">
+<h1>Política de Privacidade</h1>
+<p class="legal-atualizado">Última atualização: <span data-loja="atualizado"></span>. Esta política segue a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018).</p>
+<p>Aqui explicamos, em linguagem simples, quais dados o site da PRISMA usa, para quê, com quem eles passam e como você pode controlá-los.</p>
+
+<ol class="legal-sumario" aria-label="Nesta página">
+  <li><a href="#controlador">Quem somos</a></li>
+  <li><a href="#dados-coletados">Dados que coletamos</a></li>
+  <li><a href="#finalidades">Para que usamos e bases legais</a></li>
+  <li><a href="#compartilhamento">Com quem compartilhamos</a></li>
+  <li><a href="#retencao">Por quanto tempo guardamos</a></li>
+  <li><a href="#direitos">Seus direitos e como exercê-los</a></li>
+  <li><a href="#seguranca">Segurança</a></li>
+  <li><a href="#cookies">Cookies e armazenamento no navegador</a></li>
+  <li><a href="#criancas">Crianças e adolescentes</a></li>
+  <li><a href="#mudancas">Mudanças nesta política</a></li>
+</ol>
+
+<h2 id="controlador">1. Quem somos (controlador dos dados)</h2>
+<p>A loja responsável pelos seus dados pessoais neste site (o “controlador”, na LGPD) é:</p>
+<div class="legal-destaque" data-loja-dados></div>
+
+<h2 id="dados-coletados">2. Dados que coletamos</h2>
+<h3>Ao criar uma conta</h3>
+<ul>
+  <li><strong>Nome:</strong> guardado cifrado (AES-256) no nosso banco de dados.</li>
+  <li><strong>Nome de usuário</strong> (o que você escolhe, para entrar e aparecer no menu da conta).</li>
+  <li><strong>E-mail:</strong> serve para confirmar a conta, recuperar a senha e entrar.</li>
+  <li><strong>Senha:</strong> tratada pelo serviço de autenticação (Supabase Auth), que guarda apenas uma versão protegida dela. Nós não vemos nem guardamos sua senha em texto.</li>
+</ul>
+<h3>Ao entrar</h3>
+<ul>
+  <li>Quando um login falha, registramos o identificador digitado (e-mail ou usuário) e o horário, só para limitar tentativas repetidas. Esses registros são apagados no login bem-sucedido ou depois de 1 dia.</li>
+  <li>Em login, cadastro e recuperação de senha usamos um CAPTCHA (Cloudflare Turnstile) para barrar robôs.</li>
+</ul>
+<h3>Ao comprar</h3>
+<ul>
+  <li><strong>Carrinho:</strong> quem está logado tem os itens (produto e quantidade) guardados na conta; quem não está logado tem o carrinho só neste navegador.</li>
+  <li><strong>Entrega:</strong> CEP, número, complemento e observações que você informa no carrinho ficam <strong>apenas no armazenamento da aba do seu navegador</strong> (sessionStorage) até o pedido ser concluído; <strong>não são enviados ao nosso banco de dados</strong> nesta fase do site. Eles somem ao fechar a aba ou ao sair da conta.</li>
+</ul>
+<h3>Ao navegar</h3>
+<ul>
+  <li>Não usamos ferramentas de estatística, publicidade ou rastreamento. Como qualquer site, os serviços que entregam as páginas e as fontes recebem dados técnicos da conexão, como o endereço IP (veja a seção 4).</li>
+</ul>
+
+<h2 id="finalidades">3. Para que usamos e bases legais</h2>
+<div class="legal-tabela-caixa">
+<table class="legal-tabela">
+  <thead><tr><th scope="col">Finalidade</th><th scope="col">Dados</th><th scope="col">Base legal (LGPD, art. 7º)</th></tr></thead>
+  <tbody>
+    <tr><td data-rotulo="Finalidade">Criar e manter sua conta, confirmar o e-mail e recuperar a senha</td><td data-rotulo="Dados">Nome, usuário, e-mail, senha</td><td data-rotulo="Base legal">Execução de contrato ou de procedimentos preliminares (inciso V)</td></tr>
+    <tr><td data-rotulo="Finalidade">Guardar o carrinho na sua conta</td><td data-rotulo="Dados">Produtos e quantidades</td><td data-rotulo="Base legal">Execução de contrato (inciso V)</td></tr>
+    <tr><td data-rotulo="Finalidade">Calcular frete e prazo, e montar o pedido</td><td data-rotulo="Dados">CEP, número, complemento, observações, itens</td><td data-rotulo="Base legal">Execução de contrato ou de procedimentos preliminares (inciso V)</td></tr>
+    <tr><td data-rotulo="Finalidade">Proteger o login contra abuso e robôs</td><td data-rotulo="Dados">Tentativas de login, token do CAPTCHA</td><td data-rotulo="Base legal">Legítimo interesse (inciso IX) na segurança do serviço</td></tr>
+    <tr><td data-rotulo="Finalidade">Atender você pelo WhatsApp ou e-mail</td><td data-rotulo="Dados">O que você mandar na conversa</td><td data-rotulo="Base legal">Atendimento a pedido seu (inciso V) e legítimo interesse (inciso IX)</td></tr>
+    <tr><td data-rotulo="Finalidade">Cumprir obrigações legais (por exemplo, fiscais, quando houver vendas)</td><td data-rotulo="Dados">Os necessários para a obrigação</td><td data-rotulo="Base legal">Obrigação legal ou regulatória (inciso II)</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Não vendemos seus dados e não os usamos para publicidade.</p>
+
+<h2 id="compartilhamento">4. Com quem compartilhamos</h2>
+<p>Usamos serviços de terceiros que recebem dados apenas para o que cada um faz:</p>
+<ul>
+  <li><strong>Supabase</strong> (banco de dados, autenticação e funções do servidor): guarda sua conta, o nome cifrado, o carrinho de quem está logado e processa o login e a cotação de frete.</li>
+  <li><strong>Cloudflare Turnstile</strong> (CAPTCHA): carrega nas telas de login, cadastro e recuperação de senha e recebe dados técnicos do navegador para distinguir pessoas de robôs.</li>
+  <li><strong>Google Fonts</strong> (fontes das páginas): todas as páginas carregam as fontes de <code>fonts.googleapis.com</code> e <code>fonts.gstatic.com</code>; por isso o Google recebe o seu endereço IP e dados técnicos do navegador ao abrir qualquer página do site.</li>
+  <li><strong>ViaCEP</strong>: quando você digita o CEP no carrinho, o CEP é enviado ao ViaCEP para devolver a rua, o bairro e a cidade.</li>
+  <li><strong>Melhor Envio</strong> (cotação de frete com Correios e transportadoras): o CEP de destino e os itens do carrinho vão do nosso servidor (função <code>frete</code>, no Supabase) ao Melhor Envio, apenas quando a cotação real está disponível. Não enviamos seu nome nem seu e-mail.</li>
+  <li><strong>Serviço de envio de e-mails</strong> da loja: recebe seu e-mail e o conteúdo da mensagem de confirmação de conta ou de recuperação de senha.</li>
+  <li><strong>WhatsApp</strong> (Meta): se você clicar em um link de WhatsApp do site, a conversa passa a ser regida pelos termos e pela política de privacidade do WhatsApp.</li>
+</ul>
+<p>Também podemos compartilhar dados quando a lei ou uma autoridade exigir.</p>
+
+<h2 id="retencao">5. Por quanto tempo guardamos</h2>
+<ul>
+  <li><strong>Dados da conta e carrinho:</strong> enquanto a conta existir, ou até você pedir a exclusão.</li>
+  <li><strong>Tentativas de login que falharam:</strong> até o próximo login bem-sucedido ou, no máximo, 1 dia.</li>
+  <li><strong>Endereço de entrega e observações:</strong> só na aba do seu navegador, até você fechá-la ou sair da conta.</li>
+  <li><strong>Dados que a lei nos obrigue a manter:</strong> pelo tempo necessário para cumprir a obrigação legal.</li>
+</ul>
+<p>Você pode apagar a conta sozinho: no menu da sua conta (no topo do site), escolha <strong>Excluir conta</strong>. Isso remove seu perfil, seu carrinho e suas credenciais de acesso.</p>
+
+<h2 id="direitos">6. Seus direitos e como exercê-los</h2>
+<p>Pelo art. 18 da LGPD, você pode pedir, a qualquer momento:</p>
+<ul>
+  <li>confirmação de que tratamos seus dados e acesso a eles;</li>
+  <li>correção de dados incompletos, inexatos ou desatualizados;</li>
+  <li>anonimização, bloqueio ou eliminação de dados desnecessários ou tratados em desacordo com a lei;</li>
+  <li>portabilidade dos dados, nos termos da regulamentação;</li>
+  <li>eliminação dos dados tratados com base no seu consentimento;</li>
+  <li>informação sobre com quem compartilhamos seus dados;</li>
+  <li>informação sobre a possibilidade de não consentir e suas consequências;</li>
+  <li>revogação de consentimento, quando for essa a base do tratamento.</li>
+</ul>
+<p>Para exercer qualquer direito, fale com a gente: <span data-loja-contato></span>. Responderemos no prazo previsto em lei. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+
+<h2 id="seguranca">7. Segurança</h2>
+<ul>
+  <li>O nome é guardado cifrado (AES-256) e as tabelas do banco não são acessíveis diretamente pelo site: o acesso passa por funções que só mexem nos dados de quem está logado.</li>
+  <li>Há limite de tentativas de login e CAPTCHA contra robôs.</li>
+  <li>As páginas usam conexão segura (HTTPS) e uma política de segurança de conteúdo que restringe o que pode carregar.</li>
+</ul>
+<p>Nenhum sistema é totalmente imune a falhas. Se houver um incidente que possa causar risco relevante a você, avisaremos você e a ANPD, conforme a lei.</p>
+
+<h2 id="cookies">8. Cookies e armazenamento no navegador</h2>
+<p>Usamos <strong>apenas armazenamento essencial</strong> para o site funcionar. <strong>Não usamos cookies de publicidade nem de rastreio</strong>, e não há ferramentas de estatística no site. O que fica guardado no seu navegador:</p>
+<div class="legal-tabela-caixa">
+<table class="legal-tabela">
+  <thead><tr><th scope="col">O que</th><th scope="col">Onde</th><th scope="col">Para quê</th></tr></thead>
+  <tbody>
+    <tr><td data-rotulo="O que"><code>sb-…-auth-token</code></td><td data-rotulo="Onde">localStorage</td><td data-rotulo="Para quê">Manter você logado (sessão do Supabase). É apagado ao sair da conta.</td></tr>
+    <tr><td data-rotulo="O que"><code>prisma-carrinho</code></td><td data-rotulo="Onde">localStorage</td><td data-rotulo="Para quê">Carrinho de quem não está logado.</td></tr>
+    <tr><td data-rotulo="O que"><code>prisma-aviso-cookies</code></td><td data-rotulo="Onde">localStorage</td><td data-rotulo="Para quê">Lembrar que você já viu o aviso de cookies.</td></tr>
+    <tr><td data-rotulo="O que"><code>prisma-frete</code> e <code>prisma-pedido-…</code></td><td data-rotulo="Onde">sessionStorage (só a aba atual)</td><td data-rotulo="Para quê">CEP, endereço de entrega, frete escolhido e resumo do pedido durante a compra. Somem ao fechar a aba ou sair da conta.</td></tr>
+    <tr><td data-rotulo="O que">Cloudflare Turnstile</td><td data-rotulo="Onde">Navegador, nas telas de login, cadastro e recuperação de senha</td><td data-rotulo="Para quê">Segurança contra robôs. A Cloudflare pode guardar dados técnicos próprios para isso.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Como esses itens são essenciais, não pedimos consentimento para eles. Se um dia o site passar a usar estatísticas ou publicidade, este aviso vai pedir sua escolha antes, com as opções de aceitar e recusar. Você pode apagar os dados do site nas configurações do seu navegador; sem eles, o login e o carrinho deixam de funcionar até você entrar de novo.</p>
+
+<h2 id="criancas">9. Crianças e adolescentes</h2>
+<p>O site não é voltado a crianças. Para menores de 18 anos, o uso e a compra devem ser feitos com o acompanhamento de um responsável legal, e o tratamento de dados de crianças e adolescentes deve ocorrer no melhor interesse deles. Se acreditar que uma criança criou uma conta sem autorização, fale com a gente (seção 6) para excluirmos os dados.</p>
+
+<h2 id="mudancas">10. Mudanças nesta política</h2>
+<p>Podemos atualizar esta política para refletir mudanças no site ou na lei. A data da última atualização está no topo da página (<span data-loja="atualizado"></span>). Mudanças relevantes serão destacadas no site.</p>
+</article>
+</div>
+</main>
+
+<footer class="footer-login">
+  <p class="copy">© <span id="ano"></span> PRISMA. Todos os direitos reservados.</p>
+</footer>
+</body>
+</html>

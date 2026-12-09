@@ -17,6 +17,7 @@
     11. Animação de entrada (reveal)
     12. Página de categoria (categoria.html)
     13. Responsivo (tablet e celular)
+    20. Páginas legais e aviso de cookies (fim do arquivo)
    ===================================================================== */
 
 
@@ -559,4 +560,70 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 }
 @media (max-width:560px){
   .pag-link-campo{flex-direction:column}
+}
+
+
+/* ---------- 20. PÁGINAS LEGAIS E AVISO DE COOKIES — js/lgpd.js ---------- */
+/* Rodapé legal (injetado por js/lgpd.js no primeiro <footer> de cada página) */
+.legal-rodape{margin-top:2rem;padding-top:1.5rem;border-top:1px solid var(--line);display:grid;gap:1.2rem;text-align:left;font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
+.legal-links{display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;list-style:none;margin:0;padding:0}
+.legal-rodape a{color:#c9cad3;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(242,242,242,.3)}
+.legal-rodape a:hover,.legal-texto a:hover{color:var(--branco)}
+.legal-rodape a:focus-visible,.legal-texto a:focus-visible{outline:2px solid var(--violeta);outline-offset:2px;border-radius:3px}
+.legal-titulo{font:700 .8rem Orbitron,sans-serif;letter-spacing:.06em;color:var(--branco);margin:0 0 .6rem}
+.legal-dados{margin:0;display:grid;gap:.35rem}
+.legal-dado{display:flex;flex-wrap:wrap;gap:.1rem .5rem}
+.legal-dado dt{font-weight:600;color:#c9cad3}
+.legal-dado dd{margin:0;min-width:0}
+.footer-login .legal-rodape{max-width:52rem;margin-inline:auto;padding-inline:16px;margin-bottom:1rem}
+
+/* Páginas legais (privacidade.html e trocas-e-entregas.html) */
+.legal-pagina{flex:1;padding:110px 0 70px}
+.legal-texto{max-width:52rem;margin-inline:auto;width:100%;color:#d9dae2;font-family:Montserrat,sans-serif;line-height:1.75;overflow-wrap:anywhere}
+.legal-texto h1{font-size:clamp(1.7rem,4vw,2.5rem);font-weight:800;line-height:1.15;margin-bottom:.6rem;color:var(--branco)}
+.legal-texto h2{font-size:clamp(1.15rem,2.4vw,1.45rem);font-weight:700;margin:2.4rem 0 .8rem;color:var(--branco);scroll-margin-top:100px}
+.legal-texto h3{font-size:1rem;font-weight:700;margin:1.4rem 0 .4rem;color:var(--branco);font-family:Montserrat,sans-serif}
+.legal-texto p,.legal-texto ul,.legal-texto ol{margin:0 0 1rem}
+.legal-texto ul,.legal-texto ol{padding-left:1.4rem}
+.legal-texto li{margin-bottom:.4rem}
+.legal-texto a{color:var(--azul);text-decoration:underline;text-underline-offset:3px}
+.legal-texto strong{color:var(--branco)}
+.legal-atualizado{color:var(--muted);font-size:.9rem;margin-bottom:1.6rem}
+.legal-destaque{padding:1rem 1.2rem;border-radius:14px;background:var(--card);border:1px solid var(--line);margin:0 0 1.2rem}
+.legal-destaque .legal-dados{font-size:.92rem}
+.legal-destaque .legal-dado dt{color:var(--branco)}
+.legal-tabela-caixa{overflow-x:auto;margin:0 0 1.2rem;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+.legal-tabela{width:100%;border-collapse:collapse;font-size:.88rem;min-width:0}
+.legal-tabela th,.legal-tabela td{padding:.7rem .9rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.legal-tabela th{color:var(--branco);font-weight:700;background:rgba(242,242,242,.04)}
+.legal-tabela tr:last-child td{border-bottom:0}
+.legal-tabela code,.legal-texto code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85em;color:#c9cad3;overflow-wrap:anywhere}
+.legal-sumario{margin:0 0 1.5rem;padding:1rem 1.2rem 1rem 2.4rem;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:.92rem}
+@media (max-width:560px){
+  .legal-pagina{padding-top:90px}
+  .legal-tabela thead{display:none}
+  .legal-tabela,.legal-tabela tbody,.legal-tabela tr,.legal-tabela td{display:block;width:100%}
+  .legal-tabela tr{padding:.5rem 0;border-bottom:1px solid var(--line)}
+  .legal-tabela tr:last-child{border-bottom:0}
+  .legal-tabela td{border:0;padding:.25rem .9rem}
+  .legal-tabela td[data-rotulo]::before{content:attr(data-rotulo) ": ";font-weight:700;color:var(--branco)}
+}
+
+/* Aviso de cookies: informativo (não bloqueia), fixo na base. z-index acima do cabeçalho (50)
+   e do menu da conta (60), abaixo dos avisos/toasts (100); a mini tela de excluir conta é <dialog>
+   (camada superior do navegador) e fica sempre por cima. */
+.aviso-cookies{position:fixed;left:12px;right:12px;bottom:12px;z-index:90;max-width:960px;margin-inline:auto;display:flex;align-items:center;gap:.8rem 1.4rem;flex-wrap:wrap;
+  padding:.9rem 1.1rem;border-radius:16px;background:rgba(15,17,23,.98);border:1px solid rgba(242,242,242,.16);box-shadow:0 14px 40px rgba(0,0,0,.55);
+  font-family:Montserrat,sans-serif;font-size:.85rem;line-height:1.5;color:#d9dae2}
+.aviso-cookies-texto{flex:1 1 20rem;margin:0}
+.aviso-cookies-acoes{display:flex;align-items:center;gap:1.1rem;margin-left:auto}
+.aviso-cookies-mais{color:var(--azul);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.aviso-cookies-mais:hover{color:var(--branco)}
+.aviso-cookies-mais:focus-visible,.aviso-cookies-ok:focus-visible{outline:2px solid var(--violeta);outline-offset:3px}
+.aviso-cookies-ok{cursor:pointer;border:0;font-size:.85rem;padding:.6rem 1.4rem}
+.com-aviso-cookies{padding-bottom:var(--aviso-h,0)}   /* js/lgpd.js mede a altura do aviso: nada fica escondido atrás dele */
+@media (max-width:560px){
+  .aviso-cookies{left:8px;right:8px;bottom:8px;padding:.7rem .85rem;font-size:.78rem;gap:.5rem .9rem}
+  .aviso-cookies-acoes{width:100%;justify-content:space-between}
+  .aviso-cookies-ok{padding:.5rem 1.2rem}
 }
