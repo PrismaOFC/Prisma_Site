@@ -3,15 +3,17 @@
    Lê o pedido de teste guardado por carrinho-pagina.js em
    sessionStorage['prisma-pedido-<código>'] e mostra o resumo e um link
    de pagamento de teste. Nenhum valor é cobrado.
-   O snapshot traz também endereço, número, complemento, observações, opção de frete e prazo
-   (validados antes de mostrar; snapshots antigos sem esses campos são "não encontrado").
+   O snapshot (versao 2) traz os valores em CENTAVOS inteiros devolvidos pela função
+   "orcamento" do servidor, além de endereço, número, complemento, observações, opção de
+   frete e prazo. Tudo é validado antes de mostrar (inteiros, itens somam o subtotal,
+   total = subtotal + frete); snapshots antigos (sem versao 2, em reais) são "não encontrado".
    Só o código validado (PRISMA- + 6 de A-Z0-9) vem da URL; todo o resto
    entra por textContent. Precisa ser carregado ANTES de main.js.
    ===================================================================== */
 (function () {
   const CAT = window.PRISMA_CATALOGO;
   const $ = id => document.getElementById(id);
-  const brl = v => CAT.formatarPreco(v);
+  const brlC = c => CAT.formatarPreco(c / 100);   // centavos → "R$ 0,00"
 
   function mostrar(qual) {
     $('pag-carregando').hidden = true;
@@ -19,7 +21,7 @@
     $('pag-resumo').hidden = qual !== 'ok';
   }
 
-  const num = v => typeof v === 'number' && Number.isFinite(v);
+  const inteiro = (v, min) => Number.isSafeInteger(v) && v >= min;
 
   const texto = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;
   const prazoOk = v => v === null || (Number.isInteger(v) && v >= 0 && v <= 365);
@@ -31,8 +33,8 @@
     if (p.semNumero ? p.numero !== '' : !(typeof p.numero === 'string' && /^[A-Za-z0-9\-\/ ]{1,10}$/.test(p.numero))) return false;
     if (!texto(p.complemento, 0, 60) || !texto(p.observacoes, 0, 300) || !texto(p.prazo, 1, 80)) return false;
     if (!o || typeof o !== 'object' || !texto(o.id, 1, 60) || !texto(o.nome, 1, 80) || !texto(o.empresa, 0, 80)) return false;
-    if (!num(o.preco) || o.preco < 0 || !prazoOk(o.prazoMin) || !prazoOk(o.prazoMax) || typeof o.teste !== 'boolean') return false;
-    return o.preco === p.frete;
+    if (!inteiro(o.preco_centavos, 0) || !prazoOk(o.prazoMin) || !prazoOk(o.prazoMax) || typeof o.teste !== 'boolean') return false;
+    return o.preco_centavos === p.frete_centavos;
   }
 
   // Devolve o pedido guardado ou null se não existir / não for confiável.
@@ -40,11 +42,12 @@
     if (!/^PRISMA-[A-Z0-9]{6}$/.test(codigo || '')) return null;
     try {
       const p = JSON.parse(sessionStorage.getItem('prisma-pedido-' + codigo));
-      if (!p || typeof p !== 'object' || p.codigo !== codigo) return null;
-      if (!num(p.subtotal) || !num(p.frete) || !num(p.total)) return null;
+      if (!p || typeof p !== 'object' || p.versao !== 2 || p.codigo !== codigo || !texto(p.calculado_em, 1, 40)) return null;
+      if (!inteiro(p.subtotal_centavos, 1) || !inteiro(p.frete_centavos, 0) || p.total_centavos !== p.subtotal_centavos + p.frete_centavos) return null;
       if (!Array.isArray(p.itens) || !p.itens.length) return null;
-      const ok = p.itens.every(i => i && typeof i.nome === 'string' && i.nome && num(i.preco) && Number.isInteger(i.quantidade) && i.quantidade > 0);
-      return ok && entregaValida(p) ? p : null;
+      const ok = p.itens.every(i => i && texto(i.nome, 1, 120) && inteiro(i.preco_centavos, 1) && Number.isInteger(i.quantidade) && i.quantidade >= 1 && i.quantidade <= 10);
+      if (!ok || p.itens.reduce((t, i) => t + i.preco_centavos * i.quantidade, 0) !== p.subtotal_centavos) return null;
+      return entregaValida(p) ? p : null;
     } catch { return null; }
   }
 
@@ -66,12 +69,12 @@
     $('pag-codigo').textContent = p.codigo;
     $('pag-itens').replaceChildren(...p.itens.map(i => {
       const li = el('li', 'pag-item');
-      li.append(el('span', 'pag-item-nome', `${i.nome} × ${i.quantidade}`), el('span', 'pag-item-valor', brl(i.preco * i.quantidade)));
+      li.append(el('span', 'pag-item-nome', `${i.nome} × ${i.quantidade}`), el('span', 'pag-item-valor', brlC(i.preco_centavos * i.quantidade)));
       return li;
     }));
-    $('pag-subtotal').lastElementChild.textContent = brl(p.subtotal);
-    $('pag-frete').lastElementChild.textContent = brl(p.frete);
-    $('pag-total').lastElementChild.textContent = brl(p.total);
+    $('pag-subtotal').lastElementChild.textContent = brlC(p.subtotal_centavos);
+    $('pag-frete').lastElementChild.textContent = brlC(p.frete_centavos);
+    $('pag-total').lastElementChild.textContent = brlC(p.total_centavos);
     const e = p.endereco, n = p.semNumero ? 'S/N' : p.numero;
     const partes = [e.logradouro ? `${e.logradouro}, ${n}` : `nº ${n}`, e.bairro, `${e.cidade}/${e.uf}`, `CEP ${p.cep.slice(0, 5)}-${p.cep.slice(5)}`].filter(Boolean);
     $('pag-entrega-endereco').textContent = partes.join(' — ');

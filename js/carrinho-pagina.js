@@ -2,15 +2,18 @@
    PRISMA — Página do carrinho (carrinho.html)
    Mostra os itens (js/carrinho.js), busca o endereço pelo CEP (ViaCEP),
    pede número / complemento / observações, cota o frete (Edge Function
-   "frete"; sem cotação usa um valor de teste) e cria o pedido de teste
-   que pagamento.html lê.
+   "frete"; sem cotação usa um valor de teste). Ao ir para o pagamento pede o
+   orçamento ao servidor (Edge Function "orcamento": preço, frete e total calculados
+   lá, em centavos) e só então cria o pedido de teste que pagamento.html lê.
    Precisa ser carregado DEPOIS de catalogo.js e carrinho.js e ANTES de main.js.
    Guardado em sessionStorage:
      prisma-frete          → {cep:'02859210', endereco:{logradouro,bairro,cidade,uf}, numero, semNumero,
                               complemento, observacoes, opcao:{id,nome,empresa,preco,prazoMin,prazoMax,teste}, valor,
                               assinatura (itens da cotação real; null no frete de teste)}
-     prisma-pedido-<cód.>  → {codigo, itens:[{id,nome,preco,quantidade}], cep, endereco, numero, semNumero,
-                              complemento, observacoes, opcao, prazo, subtotal, frete, total, criado}
+     prisma-pedido-<cód.>  → {versao:2, codigo, itens:[{id,nome,preco_centavos,quantidade}], cep, endereco, numero,
+                              semNumero, complemento, observacoes, opcao:{id,nome,empresa,preco_centavos,prazoMin,prazoMax,teste},
+                              prazo, subtotal_centavos, frete_centavos, total_centavos, calculado_em, criado}
+                              (todos os valores vêm da resposta da função "orcamento", nunca do navegador)
    Dados do ViaCEP e da função de frete entram só por textContent.
    ===================================================================== */
 (function () {
@@ -21,6 +24,8 @@
   const OPCAO_TESTE = Object.freeze({ id: 'teste', nome: 'Frete de teste', empresa: '', preco: 50, prazoMin: 7, prazoMax: 7, teste: true });
   const RE_NUMERO = /^[A-Za-z0-9\-\/ ]{1,10}$/;
   const URL_FRETE = `${window.PRISMA_SUPABASE.url}/functions/v1/frete`;
+  const URL_ORCAMENTO = `${window.PRISMA_SUPABASE.url}/functions/v1/orcamento`;
+  const MSG_ORCAMENTO = 'Não foi possível calcular o total agora. Tente de novo.';
   const $ = id => document.getElementById(id);
 
   function el(tag, classe, texto) {
@@ -32,7 +37,8 @@
 
   const brl = v => CAT.formatarPreco(v);
   const rotuloItens = n => `${n} ${n === 1 ? 'item' : 'itens'}`;
-  const centavos = v => Math.round(v * 100) / 100;
+  const emCentavos = reais => Math.round(reais * 100);
+  const brlC = c => brl(c / 100);
   const soDigitos = v => v.replace(/\D/g, '');
   const mascaraCep = d => d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
 
@@ -135,7 +141,7 @@
     remover.addEventListener('click', () => mudar(item.id, 0, li));
     controles.append(grupo, remover);
 
-    li.append(info, controles, el('strong', 'item-total', brl(p.preco * item.quantidade)));
+    li.append(info, controles, el('strong', 'item-total', brlC(p.precoCentavos * item.quantidade)));
     return li;
   }
 
@@ -176,13 +182,13 @@
   // ---------- resumo ----------
   function desenharResumo() {
     const n = lista.reduce((t, i) => t + i.quantidade, 0);
-    const subtotal = lista.reduce((t, i) => t + CAT.produto(i.id).preco * i.quantidade, 0);
+    const subtotal = lista.reduce((t, i) => t + CAT.produto(i.id).precoCentavos * i.quantidade, 0);   // centavos
     $('res-subtotal-rotulo').textContent = `Subtotal (${rotuloItens(n)})`;
-    $('res-subtotal').textContent = brl(subtotal);
+    $('res-subtotal').textContent = brlC(subtotal);
     const f = $('res-frete'), t = $('res-total'), pz = $('res-prazo');
     if (frete) {
       f.textContent = brl(frete.valor) + (frete.opcao.teste ? ' (valor de teste)' : '');
-      t.textContent = brl(centavos(subtotal + frete.valor));
+      t.textContent = brlC(subtotal + emCentavos(frete.valor));
       pz.textContent = prazoTexto(frete.opcao);
     } else {
       f.textContent = '—';
@@ -440,6 +446,32 @@
     return 'PRISMA-' + c;
   }
 
+  // Resposta 200 da função "orcamento" coerente com o que foi enviado? (inteiros, somas, mesmos itens)
+  const inteiro = (v, min) => Number.isSafeInteger(v) && v >= min;
+  function orcamentoValido(d, enviados) {
+    if (!d || typeof d !== 'object' || !Array.isArray(d.itens) || d.itens.length !== enviados.length) return false;
+    const ok = d.itens.every(i => i && typeof i === 'object' && texto(i.nome, 1, 120) && inteiro(i.preco_centavos, 1)
+      && enviados.some(e => e.id === i.id && e.quantidade === i.quantidade) && i.total_centavos === i.preco_centavos * i.quantidade);
+    const f = d.frete;
+    if (!ok || !f || typeof f !== 'object' || !inteiro(f.preco_centavos, 0) || typeof f.frete_alterado !== 'boolean') return false;
+    if (!opcaoValida({ ...f, preco: f.preco_centavos / 100 })) return false;
+    const sub = d.itens.reduce((t, i) => t + i.total_centavos, 0);
+    return d.subtotal_centavos === sub && d.total_centavos === sub + f.preco_centavos && texto(d.calculado_em, 1, 40);
+  }
+
+  // Pede o orçamento ao servidor. Devolve {status, d} ou null (rede / tempo esgotado).
+  async function orcar(sessao, itens) {
+    try {
+      const r = await buscar(URL_ORCAMENTO, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave, Authorization: 'Bearer ' + sessao.access_token },
+        body: JSON.stringify({ cep: frete.cep, opcao: { id: frete.opcao.id, preco_centavos: emCentavos(frete.valor) },
+          itens: itens.map(i => ({ id: i.id, quantidade: i.quantidade })) }) }, 10000);
+      let d = null;
+      try { d = await r.json(); } catch { /* corpo ilegível */ }
+      return { status: r.status, d };
+    } catch { return null; }
+  }
+
   const pagar = $('ir-pagamento');
   pagar.addEventListener('click', async () => {
     if (pagar.disabled || !frete) return;
@@ -448,23 +480,49 @@
       const { data } = await window.sb.auth.getSession();
       if (!data || !data.session) { location.assign('login.html?volta=carrinho.html'); return; }
 
-      const itens = (await CARRINHO.itens()).map(i => {
-        const p = CAT.produto(i.id);
-        return { id: p.id, nome: p.nome, preco: p.preco, quantidade: i.quantidade };
-      });
+      const itens = await CARRINHO.itens();
       if (!itens.length) { await carregar(); return; }
-      const subtotal = itens.reduce((t, i) => t + i.preco * i.quantidade, 0);
-      const codigo = novoCodigo();
-      const pedido = { codigo, itens, cep: frete.cep, endereco: frete.endereco, numero: frete.numero, semNumero: frete.semNumero, complemento: frete.complemento,
-        observacoes: frete.observacoes, opcao: frete.opcao, prazo: prazoTexto(frete.opcao),
-        subtotal, frete: frete.valor, total: centavos(subtotal + frete.valor), criado: new Date().toISOString() };
-      sessionStorage.setItem('prisma-pedido-' + codigo, JSON.stringify(pedido));
-      location.assign('pagamento.html?pedido=' + codigo);
-      return;   // o botão fica desabilitado até a página trocar
+      const enviado = frete;
+      const r = await orcar(data.session, itens);
+      if (frete !== enviado) { pagar.disabled = !frete || !lista.length; return; }   // frete mudou/saiu da conta durante a chamada: resposta não vale
+      const erro = r && r.d && typeof r.d.erro === 'string' ? r.d.erro : '';
+      if (r && r.status === 401) { location.assign('login.html?volta=carrinho.html'); return; }
+      if (r && r.status === 409 && erro === 'itens_mudaram') {
+        window.toast('Seu carrinho mudou. Confira os itens e tente de novo.', 'info');
+        await carregar();
+      } else if (r && r.status === 409 && erro === 'frete_mudou') {
+        invalidar('O frete mudou: calcule o frete de novo.');
+      } else if (r && r.status === 409 && erro === 'produto_indisponivel') {
+        const nomes = (Array.isArray(r.d.produtos) ? r.d.produtos : []).map(id => CAT.produto(id)).filter(Boolean).map(p => p.nome);
+        window.toast(nomes.length ? `${nomes.join(', ')} não está mais disponível. Remova do carrinho para continuar.`
+          : 'Algum produto do carrinho não está mais disponível. Remova-o para continuar.', 'erro');
+      } else if (!r || r.status !== 200 || !orcamentoValido(r.d, itens)) {
+        window.toast(MSG_ORCAMENTO, 'erro');
+      } else if (r.d.frete.frete_alterado) {
+        // mesma opção, preço novo: mostra o total certo e espera a pessoa confirmar com outro clique
+        const o = { ...copiaOpcao(frete.opcao), preco: r.d.frete.preco_centavos / 100 };
+        opcoes = opcoes.map(x => x.id === o.id ? o : x);
+        frete = { ...frete, opcao: o, valor: o.preco };
+        gravarFrete(frete);
+        desenharOpcoes(); desenharResumo();
+        aviso(`O valor do frete mudou para ${brl(o.preco)}. Confira o total e clique de novo em Ir para o pagamento.`);
+      } else {
+        const d = r.d, f = d.frete;
+        const opcao = { id: f.id, nome: f.nome, empresa: f.empresa, preco_centavos: f.preco_centavos, prazoMin: f.prazoMin, prazoMax: f.prazoMax, teste: f.teste };
+        const codigo = novoCodigo();
+        const pedido = { versao: 2, codigo, itens: d.itens.map(i => ({ id: i.id, nome: i.nome, preco_centavos: i.preco_centavos, quantidade: i.quantidade })),
+          cep: frete.cep, endereco: frete.endereco, numero: frete.numero, semNumero: frete.semNumero, complemento: frete.complemento,
+          observacoes: frete.observacoes, opcao, prazo: prazoTexto(opcao),
+          subtotal_centavos: d.subtotal_centavos, frete_centavos: f.preco_centavos, total_centavos: d.total_centavos,
+          calculado_em: d.calculado_em, criado: new Date().toISOString() };
+        sessionStorage.setItem('prisma-pedido-' + codigo, JSON.stringify(pedido));
+        location.assign('pagamento.html?pedido=' + codigo);
+        return;   // o botão fica desabilitado até a página trocar
+      }
     } catch {
       window.toast('Não foi possível seguir para o pagamento agora. Tente de novo.', 'erro');
     }
-    pagar.disabled = !frete;
+    pagar.disabled = !frete || !lista.length;
   });
 
   // Saiu da conta: CEP, endereço, campos e frete somem da tela (js/carrinho.js já apagou o que estava na aba).
