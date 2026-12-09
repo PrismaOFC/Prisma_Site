@@ -2185,7 +2185,6 @@ teste('lgpd: "Entendi" guarda a escolha, some e não volta ao recarregar', async
   confere(await p.evaluate(() => getComputedStyle(document.body).paddingBottom) === '0px', 'padding do corpo ficou');
   await p.reload();
   await p.waitForFunction(() => document.querySelector('.legal-rodape'));
-  await p.waitForTimeout(300);
   confere(await p.locator(AVISO).count() === 0, 'voltou após recarregar');
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
 });
@@ -2262,7 +2261,7 @@ teste('lgpd: no celular o aviso não esconde o botão "Ir para o pagamento" nem 
   confere(alturaAviso < 260, 'aviso grande demais no celular: ' + alturaAviso);
   confere(await p.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom)) >= alturaAviso - 1, 'corpo sem padding para o aviso');
   await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await p.waitForTimeout(150);
+  await p.waitForFunction(() => Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1);
   const f = await p.locator('footer').first().boundingBox();
   const a = await p.locator(AVISO).boundingBox();
   confere(f.y + f.height <= a.y + 1, `aviso cobre o rodapé (rodapé termina em ${f.y + f.height}, aviso começa em ${a.y})`);
@@ -2342,11 +2341,36 @@ teste('lgpd: lgpd.js não usa innerHTML e o e-mail só existe em js/loja.js', as
   const arquivos = [];
   const varrer = d => { for (const e of fs.readdirSync(path.join(RAIZ_SITE, d), { withFileTypes: true })) {
     const rel = path.posix.join(d, e.name);
-    if (e.isDirectory()) { if (!['node_modules', '.git', 'vendor', 'assets', 'docs', 'tests'].includes(e.name) && !e.name.startsWith('.')) varrer(rel); }
+    if (e.isDirectory()) { if (!['node_modules', '.git', 'vendor', 'assets'].includes(e.name) && !e.name.startsWith('.')) varrer(rel); }
     else if (/\.(html|js|css|ts|sql|md)$/.test(e.name)) arquivos.push(rel); } };
   varrer('.');
-  const vazou = arquivos.filter(f => f !== 'js/loja.js' && /@gmail\.com|mailto:[^"'$]*@/i.test(lerArq(f)));
+  // o endereço é lido de js/loja.js em tempo de execução: o literal não aparece neste arquivo
+  const enderecoLoja = (lerArq('js/loja.js').match(/email:\s*'([^']+)'/) || [])[1];
+  confere(!!enderecoLoja, 'loja.js sem e-mail');
+  const vazou = arquivos.filter(f => f !== 'js/loja.js' && (lerArq(f).includes(enderecoLoja) || /@gmail\.com|mailto:[^"'$]*@/i.test(lerArq(f).replaceAll('teste@exemplo.invalid', ''))));
   confere(vazou.length === 0, 'e-mail literal fora de loja.js: ' + vazou);
+});
+
+teste('lgpd: rodar lgpd.js duas vezes não duplica rodapé nem aviso; aviso é o primeiro elemento do body', async b => {
+  const p = await novaPagina(b, 'desktop', { avisoCookies: true });
+  await p.goto(`${BASE}/index.html`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  await p.addScriptTag({ url: `${BASE}/js/lgpd.js` });
+  await p.waitForTimeout(100);
+  confere(await p.locator('.legal-rodape').count() === 1, 'rodapé duplicado');
+  confere(await p.locator(AVISO).count() === 1, 'aviso duplicado');
+  confere(await p.evaluate(() => document.body.firstElementChild.classList.contains('aviso-cookies')), 'aviso não é o primeiro do body');
+});
+
+teste('lgpd: caixa do controlador sem prazo e linha da loja sem duplicar o nome', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/privacidade.html`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  confere(!/Prazo de entrega/.test(await p.locator('main [data-loja-dados]').innerText()), 'prazo na caixa do controlador');
+  confere(!/PRISMA — PRISMA/.test(await p.locator('.legal-rodape').innerText()), 'nome duplicado');
+  await p.goto(`${BASE}/trocas-e-entregas.html`);
+  await p.waitForFunction(() => document.querySelector('.legal-rodape'));
+  confere(/02859-210, São Paulo\/SP/.test(await p.locator('#frete').evaluate(h => h.nextElementSibling.parentElement.innerText)), 'CEP/cidade da origem');
 });
 
 // ---------- execução ----------

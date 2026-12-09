@@ -58,7 +58,7 @@
 
 <h2 id="controlador">1. Quem somos (controlador dos dados)</h2>
 <p>A loja responsável pelos seus dados pessoais neste site (o “controlador”, na LGPD) é:</p>
-<div class="legal-destaque" data-loja-dados></div>
+<div class="legal-destaque" data-loja-dados="sem-prazo"></div>
 
 <h2 id="dados-coletados">2. Dados que coletamos</h2>
 <h3>Ao criar uma conta</h3>
@@ -76,10 +76,11 @@
 <h3>Ao comprar</h3>
 <ul>
   <li><strong>Carrinho:</strong> quem está logado tem os itens (produto e quantidade) guardados na conta; quem não está logado tem o carrinho só neste navegador.</li>
-  <li><strong>Entrega:</strong> CEP, número, complemento e observações que você informa no carrinho ficam <strong>apenas no armazenamento da aba do seu navegador</strong> (sessionStorage) até o pedido ser concluído; <strong>não são enviados ao nosso banco de dados</strong> nesta fase do site. Eles somem ao fechar a aba ou ao sair da conta.</li>
+  <li><strong>Entrega:</strong> CEP, número, complemento e observações que você informa no carrinho é <strong>guardado apenas na aba do navegador</strong> (sessionStorage) até o pedido ser concluído; <strong>não vai para o nosso banco de dados</strong> nesta fase do site. Some ao fechar a aba ou ao sair da conta. O CEP, porém, também é enviado ao ViaCEP e à cotação de frete (veja a seção 4).</li>
 </ul>
 <h3>Ao navegar</h3>
 <ul>
+  <li>Ao entrar e manter a sessão, o Supabase Auth registra o endereço IP e o navegador (agente de usuário) dos logins e das sessões, e os registros das funções do servidor guardam dados técnicos de cada requisição (como horário e IP). Servem para segurança e funcionamento do serviço.</li>
   <li>Não usamos ferramentas de estatística, publicidade ou rastreamento. Como qualquer site, os serviços que entregam as páginas e as fontes recebem dados técnicos da conexão, como o endereço IP (veja a seção 4).</li>
 </ul>
 
@@ -102,15 +103,17 @@
 <h2 id="compartilhamento">4. Com quem compartilhamos</h2>
 <p>Usamos serviços de terceiros que recebem dados apenas para o que cada um faz:</p>
 <ul>
-  <li><strong>Supabase</strong> (banco de dados, autenticação e funções do servidor): guarda sua conta, o nome cifrado, o carrinho de quem está logado e processa o login e a cotação de frete.</li>
+  <li><strong>GitHub Pages</strong> (GitHub Inc.): hospeda e entrega as páginas do site; por isso recebe o endereço IP e dados técnicos de quem visita qualquer página.</li>
+  <li><strong>Supabase</strong> (banco de dados, autenticação e funções do servidor): guarda sua conta, o nome cifrado, o carrinho de quem está logado e processa o login e a cotação de frete. O Supabase Auth registra IP e navegador dos logins e sessões, e as funções do servidor guardam registros técnicos das requisições.</li>
   <li><strong>Cloudflare Turnstile</strong> (CAPTCHA): carrega nas telas de login, cadastro e recuperação de senha e recebe dados técnicos do navegador para distinguir pessoas de robôs.</li>
   <li><strong>Google Fonts</strong> (fontes das páginas): todas as páginas carregam as fontes de <code>fonts.googleapis.com</code> e <code>fonts.gstatic.com</code>; por isso o Google recebe o seu endereço IP e dados técnicos do navegador ao abrir qualquer página do site.</li>
-  <li><strong>ViaCEP</strong>: quando você digita o CEP no carrinho, o CEP é enviado ao ViaCEP para devolver a rua, o bairro e a cidade.</li>
+  <li><strong>ViaCEP</strong>: quando você digita o CEP no carrinho, o CEP é enviado ao ViaCEP para devolver a rua, o bairro e a cidade. Como o seu navegador chama o ViaCEP diretamente, ele também recebe o seu endereço IP.</li>
   <li><strong>Melhor Envio</strong> (cotação de frete com Correios e transportadoras): o CEP de destino e os itens do carrinho vão do nosso servidor (função <code>frete</code>, no Supabase) ao Melhor Envio, apenas quando a cotação real está disponível. Não enviamos seu nome nem seu e-mail.</li>
-  <li><strong>Serviço de envio de e-mails</strong> da loja: recebe seu e-mail e o conteúdo da mensagem de confirmação de conta ou de recuperação de senha.</li>
+  <li><strong>Google (Gmail, via SMTP)</strong>: os e-mails de confirmação de conta, de recuperação de senha e o aviso de “senha alterada” são enviados pelo Supabase Auth por meio da conta de Gmail da loja; por isso o Google recebe seu e-mail e o conteúdo dessas mensagens.</li>
   <li><strong>WhatsApp</strong> (Meta): se você clicar em um link de WhatsApp do site, a conversa passa a ser regida pelos termos e pela política de privacidade do WhatsApp.</li>
 </ul>
 <p>Também podemos compartilhar dados quando a lei ou uma autoridade exigir.</p>
+<p><strong>Transferência internacional:</strong> Google, Cloudflare, GitHub e Supabase podem processar dados fora do Brasil, conforme a região de cada serviço. Isso acontece com base no art. 33 da LGPD, com as salvaguardas e cláusulas contratuais oferecidas por esses provedores.</p>
 
 <h2 id="retencao">5. Por quanto tempo guardamos</h2>
 <ul>

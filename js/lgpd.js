@@ -37,20 +37,20 @@
   const prazoTexto = () => `${L.prazoEntregaExemplo} (exemplo)`;
 
   // Lista "Dados da loja": [rótulo, texto ou elemento]
-  function linhasDados() {
+  function linhasDados(comPrazo = true) {
     const linhas = [
-      ['Loja', L.razaoSocial === L.nome ? L.nome : `${L.nome} — ${L.razaoSocial}`],
+      ['Loja', L.razaoSocial || L.nome],
       ['CNPJ', L.cnpj],
       ['Endereço', enderecoTexto()],
       ['WhatsApp', linkWhats()]
     ];
     if (email) linhas.push(['E-mail', linkEmail()]);
-    linhas.push(['Prazo de entrega', prazoTexto()]);
+    if (comPrazo) linhas.push(['Prazo de entrega', prazoTexto()]);
     return linhas;
   }
-  function listaDados() {
+  function listaDados(comPrazo = true) {
     const dl = el('dl', 'legal-dados');
-    for (const [rotulo, valor] of linhasDados()) {
+    for (const [rotulo, valor] of linhasDados(comPrazo)) {
       const linha = el('div', 'legal-dado');
       linha.append(el('dt', '', rotulo + ':'), el('dd'));
       linha.lastChild.append(valor);
@@ -84,11 +84,11 @@
   // ---------- 2. páginas legais ----------
   function preencherPagina() {
     const campos = {
-      nome: () => L.nome, razao: () => L.razaoSocial, cnpj: () => L.cnpj, endereco: enderecoTexto, whatsapp: () => L.whatsapp.exibicao,
+      nome: () => L.nome, razao: () => L.razaoSocial, cnpj: () => L.cnpj, endereco: enderecoTexto, cep: () => e.cep, cidade: () => `${e.cidade}/${e.uf}`, whatsapp: () => L.whatsapp.exibicao,
       prazo: () => L.prazoEntregaExemplo, arrependimento: () => String(L.arrependimentoDias), atualizado: () => dataBR(L.atualizadoEm)
     };
     document.querySelectorAll('[data-loja]').forEach(n => { const f = campos[n.dataset.loja]; if (f) n.textContent = f(); });
-    document.querySelectorAll('[data-loja-dados]').forEach(n => n.replaceChildren(listaDados()));
+    document.querySelectorAll('[data-loja-dados]').forEach(n => n.replaceChildren(listaDados(n.dataset.lojaDados !== 'sem-prazo')));
     document.querySelectorAll('[data-loja-contato]').forEach(n => {
       n.replaceChildren('WhatsApp: ', linkWhats());
       if (email) n.append(' · E-mail: ', linkEmail());
@@ -100,7 +100,7 @@
     try { return localStorage.getItem(CHAVE_AVISO) === '1'; } catch { return false; }
   }
   function montarAviso() {
-    if (jaVisto()) return;
+    if (jaVisto() || document.querySelector('.aviso-cookies')) return;
     const aviso = el('div', 'aviso-cookies');
     aviso.setAttribute('role', 'region');
     aviso.setAttribute('aria-label', 'Aviso de cookies');
@@ -112,7 +112,7 @@
     ok.type = 'button';
     acoes.append(mais, ok);
     aviso.append(texto, acoes);
-    document.body.append(aviso);
+    document.body.prepend(aviso);   // primeiro no DOM: quem usa teclado chega nele primeiro (a posição visual é a base da tela)
 
     // reserva espaço no fim da página para o aviso não cobrir botões nem o rodapé
     const reservar = () => document.documentElement.style.setProperty('--aviso-h', Math.ceil(aviso.getBoundingClientRect().height + (parseFloat(getComputedStyle(aviso).bottom) || 0)) + 'px');
