@@ -158,8 +158,15 @@ O que é público por natureza e está no repositório: URL do Supabase e chave 
 - **Funções do banco parametrizadas + testes de ataque** (SQL injection, acesso sem login).
 - **Fallback honesto do frete**: sem token o site continua funcionando e avisa que é valor de teste.
 - **Dados da loja em um só lugar** (`js/loja.js`).
-- Divisão de modelos pedida pelo dono: Haiku para pesquisa, Sonnet para páginas, Opus para banco,
-  lógica difícil e revisões.
+- **Divisão de modelos pedida pelo dono (regra permanente de trabalho):**
+  - **Haiku (subagente):** pesquisa na internet, ler e resumir arquivos, buscas no código e outras
+    tarefas simples; também qualquer tarefa em que ele entregue exatamente o pedido gastando poucos
+    tokens (melhor custo-benefício).
+  - **Opus (subagente):** planejamento e tarefas complexas — planejar uma página ou funcionalidade nova,
+    integrações externas (banco de dados, CAPTCHA, APIs), bugs insistentes e revisões.
+  - **Sonnet (sessão principal):** ajustes de interface e mudanças pontuais, coordenar os subagentes e
+    conferir o resultado antes de entregar ao dono.
+  - Para ajustes pequenos (uma ou poucas linhas) não chamar subagente: custa mais do que fazer direto.
 
 ### 3.3 Pontos pequenos deixados para depois (dos relatórios)
 
