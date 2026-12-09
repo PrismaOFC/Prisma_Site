@@ -1,0 +1,39 @@
+# Função `frete` — como ativar a cotação real (Melhor Envio)
+
+Enquanto o token não estiver configurado, a função responde `503 {"erro":"frete_indisponivel"}`
+e o site usa o frete de teste (R$ 50,00, "valor de teste"). Nada é cobrado nem enviado ao Melhor Envio.
+
+## 1. Criar o aplicativo e o token no Melhor Envio
+1. Entre na sua conta do Melhor Envio (produção: melhorenvio.com.br). **Sandbox é outra conta e outro
+   aplicativo** (sandbox.melhorenvio.com.br, só Correios/Jadlog, valores fictícios) — para testar, crie
+   tudo lá também.
+2. Na área de aplicativos/integrações da conta (o nome exato do menu não foi conferido), crie um aplicativo (OAuth 2.0) e autorize-o com o escopo
+   **`shipping-calculate`** (Cotação de fretes).
+3. Faça o fluxo de autorização e guarde o **access_token** gerado.
+
+## 2. Colocar os segredos no Supabase
+Painel do Supabase → *Edge Functions* → *Secrets* (Manage secrets) → adicionar:
+
+| Nome | Valor |
+|---|---|
+| `MELHOR_ENVIO_TOKEN` | o access_token (sem a palavra "Bearer") |
+| `MELHOR_ENVIO_CONTATO` | o e-mail de contato técnico que vai no `User-Agent` (o Melhor Envio exige). Você escolhe qual. |
+| `MELHOR_ENVIO_SANDBOX` | opcional: `1` para usar o sandbox. Sem ele (ou outro valor), usa produção. |
+
+Não é preciso publicar a função de novo: ela lê os segredos a cada chamada.
+O e-mail e o token **nunca** devem ser escritos nos arquivos do site.
+
+## 3. Conferir
+`bash supabase/tests/frete.sh` — sem token espera 503; com token rode `COM_TOKEN=1 bash supabase/tests/frete.sh`
+(espera 200 com opções, ou 502 se não houver opção para o CEP).
+Erros do Melhor Envio aparecem em *Edge Functions → frete → Logs* (sem o token e sem a resposta crua).
+
+## Atenção
+- **O token vence**: o access_token do OAuth dura **30 dias** (o refresh_token, 45). A renovação
+  automática ainda **não** foi feita: antes de vencer, gere um novo e troque o segredo
+  `MELHOR_ENVIO_TOKEN`. Token vencido → a função volta a responder 503 e o site mostra o frete de teste.
+- **Medidas e pesos são provisórios**: todo produto conta como caixa 15×10×15 cm, 0,3 kg, seguro R$ 100,00
+  por unidade. Para trocar, edite o topo de `cotacao.ts` (`MEDIDAS_PADRAO` para todos, `MEDIDAS_POR_ID`
+  para um produto específico) e publique a função de novo.
+- Origem do frete: CEP 02859-210 (`ORIGEM_CEP` em `cotacao.ts`).
+- Pendência: limite de requisições por IP (hoje a função só limita o tamanho da entrada).
