@@ -35,8 +35,9 @@ function sessaoFalsa() {
     user: { id: 'u1', email: 'ana@x.com', aud: 'authenticated', role: 'authenticated' } });
 }
 
-async function novaPagina(browser, tela, { sessao, perfil, rotas = {}, avisoCookies = false } = {}) {   // avisoCookies:true = não marca o aviso como visto
-  const ctx = await browser.newContext({ viewport: TELAS[tela] });
+async function novaPagina(browser, tela, { sessao, perfil, rotas = {}, avisoCookies = false, movimento = false } = {}) {   // avisoCookies:true = não marca o aviso como visto; movimento:true = animações ligadas
+  // Por padrão os testes rodam com "reduzir movimento": sem rolagem suave nem animações, para o clique do Playwright não correr atrás de elementos em movimento.
+  const ctx = await browser.newContext({ viewport: TELAS[tela], reducedMotion: movimento ? 'no-preference' : 'reduce' });
   ctx.setDefaultTimeout(5000);
   const page = await ctx.newPage();
   page.erros = [];
@@ -649,6 +650,15 @@ for (const tela of Object.keys(TELAS)) {
     }
   });
 }
+
+teste('acessibilidade: rolagem suave só quando a pessoa não pediu para reduzir movimento', async b => {
+  const p1 = await novaPagina(b, 'desktop', { movimento: true });
+  await p1.goto(`${BASE}/index.html`);
+  confere(await p1.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior) === 'smooth', 'sem preferência: deveria ser suave');
+  const p2 = await novaPagina(b, 'desktop');   // reduzir movimento (padrão dos testes)
+  await p2.goto(`${BASE}/index.html`);
+  confere(await p2.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior) === 'auto', 'reduzir movimento: deveria ser sem rolagem suave');
+});
 
 // ---------- CSP: política de segurança de conteúdo ----------
 teste('csp: todas as páginas têm a política e nada do site é bloqueado', async b => {
@@ -2144,7 +2154,8 @@ for (const u of PAGINAS_COMPLETAS) {
     const t = (await bloco.innerText()).replace(/\s+/g, ' ');
     for (const trecho of ['Política de privacidade', 'Trocas e entregas', 'Aviso de cookies', 'Dados da loja', 'XX.XXX.XXX/XXX1-XX', 'CNPJ',
       'Rua I', '99', 'Sala 01 — 1º andar', 'Jardim Vitória Régia (Zona Norte)', 'São Paulo', 'SP', '02859-210', '(11) 96742-9055',
-      'Prazo de entrega: 7 dias úteis (exemplo)']) confere(t.includes(trecho), `falta "${trecho}" em: ${t}`);
+    ]) confere(t.includes(trecho), `falta "${trecho}" em: ${t}`);
+    confere(!/prazo de entrega/i.test(t), 'o rodapé não deve mostrar o prazo de entrega (ele fica no carrinho e em Trocas e entregas): ' + t);
     const hrefs = await bloco.locator('a').evaluateAll(as => as.map(a => a.getAttribute('href')));
     confere(hrefs.some(h => h.endsWith('privacidade.html')) && hrefs.some(h => h.endsWith('trocas-e-entregas.html')) && hrefs.some(h => h.endsWith('privacidade.html#cookies')), 'links legais: ' + hrefs);
     const wa = await bloco.locator('a[href^="https://wa.me/"]').getAttribute('href');
@@ -2427,7 +2438,7 @@ teste('lgpd: caixa do controlador sem prazo e linha da loja sem duplicar o nome'
   for (const t of testes.filter(t => t.nome.includes(filtro))) {
     total++;
     try { await t.fn(browser); console.log('ok    ' + t.nome); }
-    catch (e) { falhas++; console.log('FALHOU ' + t.nome + ' — ' + e.message.split('\n')[0]); }
+    catch (e) { falhas++; console.log('FALHOU ' + t.nome + ' — ' + (process.env.PRISMA_TESTE_DETALHE ? e.message : e.message.split('\n')[0])); }
   }
   await browser.close(); srv.kill();
   console.log(`${total - falhas}/${total} passaram`);

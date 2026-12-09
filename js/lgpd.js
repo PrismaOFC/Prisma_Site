@@ -73,9 +73,9 @@
       ul.append(li);
     }
     nav.append(ul);
-    // "Prazo de entrega: 7 dias úteis (exemplo)" é a última linha da lista, no formato pedido
+    // O prazo de entrega NÃO fica no rodapé: aparece no carrinho (junto do frete) e em Trocas e entregas.
     const dados = el('div', 'legal-loja');
-    dados.append(el('p', 'legal-titulo', 'Dados da loja'), listaDados());
+    dados.append(el('p', 'legal-titulo', 'Dados da loja'), listaDados(false));
     bloco.append(nav, dados);
     const copy = footer.querySelector('.copy');
     if (copy) copy.before(bloco); else footer.append(bloco);
