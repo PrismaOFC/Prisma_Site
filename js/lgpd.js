@@ -40,11 +40,10 @@
   function linhasDados(comPrazo = true) {
     const linhas = [
       ['Loja', L.razaoSocial || L.nome],
-      ['CNPJ', L.cnpj],
-      ['Endereço', enderecoTexto()],
-      ['WhatsApp', linkWhats()]
+      ['CNPJ', L.cnpj]
     ];
     if (email) linhas.push(['E-mail', linkEmail()]);
+    linhas.push(['WhatsApp', linkWhats()], ['Endereço', enderecoTexto()]);
     if (comPrazo) linhas.push(['Prazo de entrega', prazoTexto()]);
     return linhas;
   }
