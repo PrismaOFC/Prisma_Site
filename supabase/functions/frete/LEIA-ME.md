@@ -32,8 +32,8 @@ Erros do Melhor Envio aparecem em *Edge Functions → frete → Logs* (sem o tok
 - **O token vence**: o access_token do OAuth dura **30 dias** (o refresh_token, 45). A renovação
   automática ainda **não** foi feita: antes de vencer, gere um novo e troque o segredo
   `MELHOR_ENVIO_TOKEN`. Token vencido → a função volta a responder 503 e o site mostra o frete de teste.
-- **Medidas e pesos são provisórios**: todo produto conta como caixa 15×10×15 cm, 0,3 kg, seguro R$ 100,00
+- **Medidas e pesos são provisórios**: todo produto conta como caixa 15×10×16 cm (largura×altura×comprimento; o mínimo dos Correios é 11×2×16), 0,3 kg, seguro R$ 100,00
   por unidade. Para trocar, edite o topo de `cotacao.ts` (`MEDIDAS_PADRAO` para todos, `MEDIDAS_POR_ID`
-  para um produto específico) e publique a função de novo.
+  para um produto específico) e publique a função de novo. As medidas em cm são arredondadas para cima (ex.: 12,3 → 13).
 - Origem do frete: CEP 02859-210 (`ORIGEM_CEP` em `cotacao.ts`).
 - Pendência: limite de requisições por IP (hoje a função só limita o tamanho da entrada).

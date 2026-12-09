@@ -78,22 +78,30 @@ teste('montarPedido monta o corpo do Melhor Envio com origem fixa e medidas prov
     from: { postal_code: '02859210' },
     to: { postal_code: '01018020' },
     products: [
-      { id: 'camiseta', width: 15, height: 10, length: 15, weight: 0.3, insurance_value: 100, quantity: 2 },
-      { id: 'bone', width: 15, height: 10, length: 15, weight: 0.3, insurance_value: 100, quantity: 1 },
+      { id: 'camiseta', width: 15, height: 10, length: 16, weight: 0.3, insurance_value: 100, quantity: 2 },
+      { id: 'bone', width: 15, height: 10, length: 16, weight: 0.3, insurance_value: 100, quantity: 1 },
     ],
     options: { receipt: false, own_hand: false },
   });
 });
 teste('montarPedido usa a tabela padrão para qualquer id', () => {
-  assert.deepEqual(MEDIDAS_PADRAO, { width: 15, height: 10, length: 15, weight: 0.3, insurance_value: 100 });
+  assert.deepEqual(MEDIDAS_PADRAO, { width: 15, height: 10, length: 16, weight: 0.3, insurance_value: 100 });
   const p = montarPedido('01018020', [{ id: 'qualquer-coisa', quantidade: 1 }]);
   assert.equal(p.products[0].insurance_value, 100);
 });
 teste('montarPedido aceita medidas por id (sobrepõe o padrão)', () => {
   const p = montarPedido('01018020', [{ id: 'caneca', quantidade: 1 }, { id: 'x', quantidade: 1 }],
     { caneca: { weight: 0.5, insurance_value: 49.9 } });
-  assert.deepEqual(p.products[0], { id: 'caneca', width: 15, height: 10, length: 15, weight: 0.5, insurance_value: 49.9, quantity: 1 });
+  assert.deepEqual(p.products[0], { id: 'caneca', width: 15, height: 10, length: 16, weight: 0.5, insurance_value: 49.9, quantity: 1 });
   assert.equal(p.products[1].weight, 0.3);
+});
+teste('montarPedido arredonda as dimensões para cm inteiros acima (inclusive sobreposições)', () => {
+  const p = montarPedido('01018020', [{ id: 'quadro', quantidade: 1 }],
+    { quadro: { width: 12.3, height: 2.01, length: 16.5, weight: 0.25 } });
+  assert.deepEqual(p.products[0], { id: 'quadro', width: 13, height: 3, length: 17, weight: 0.25, insurance_value: 100, quantity: 1 });
+});
+teste('medidas padrão respeitam o mínimo dos Correios (11×2×16 cm)', () => {
+  assert.ok(MEDIDAS_PADRAO.width >= 11 && MEDIDAS_PADRAO.height >= 2 && MEDIDAS_PADRAO.length >= 16);
 });
 teste('montarPedido não muda os objetos de entrada nem a tabela', () => {
   const itens = [{ id: 'a', quantidade: 1 }];

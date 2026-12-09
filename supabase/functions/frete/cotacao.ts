@@ -4,10 +4,11 @@
 // para o Node rodar os testes com --experimental-strip-types.
 
 // ===================== MEDIDAS PROVISÓRIAS (trocar pelas reais) =====================
-// Por UNIDADE de produto: cm (inteiros), kg, seguro em R$ (= preço do produto).
+// Por UNIDADE de produto: cm (arredondados para cima), kg, seguro em R$ (= preço do produto).
+// Mínimo dos Correios: 11 (largura) × 2 (altura) × 16 (comprimento) cm.
 // MEDIDAS_PADRAO vale para todo id; para um produto específico, acrescente em
 // MEDIDAS_POR_ID só o que muda, ex.: "caneca-prisma": { weight: 0.5, insurance_value: 49.9 }
-export const MEDIDAS_PADRAO = Object.freeze({ width: 15, height: 10, length: 15, weight: 0.3, insurance_value: 100.0 });
+export const MEDIDAS_PADRAO = Object.freeze({ width: 15, height: 10, length: 16, weight: 0.3, insurance_value: 100.0 });
 export const MEDIDAS_POR_ID: Record<string, Partial<Medidas>> = {};
 // ====================================================================================
 
@@ -52,7 +53,7 @@ export function montarPedido(cep: string, itens: Item[], porId: Record<string, P
     to: { postal_code: cep },
     products: itens.map((it) => {
       const m = { ...MEDIDAS_PADRAO, ...(Object.hasOwn(porId, it.id) ? porId[it.id] : {}) };
-      return { id: it.id, width: m.width, height: m.height, length: m.length, weight: m.weight,
+      return { id: it.id, width: Math.ceil(m.width), height: Math.ceil(m.height), length: Math.ceil(m.length), weight: m.weight,
         insurance_value: m.insurance_value, quantity: it.quantidade };
     }),
     options: { receipt: false, own_hand: false },
