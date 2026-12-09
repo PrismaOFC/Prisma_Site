@@ -5,7 +5,7 @@ Pedido do dono (2026-12-09, aprovado: "pode seguir com seu plano"): validar o CE
 ## Dados fixos da loja (um só lugar: `js/loja.js` → `window.PRISMA_LOJA`)
 - Nome: PRISMA. Razão social: placeholder "PRISMA (razão social a preencher)". **CNPJ placeholder `XX.XXX.XXX/XXX1-XX`** (o dono pediu esse formato; trocar pelo real antes do lançamento).
 - Endereço (CEP 02859-210, confirmado no ViaCEP): Rua I, nº 99, Sala 01 — 1º andar, Jardim Vitória Régia (Zona Norte), São Paulo/SP. É também o CEP de origem do frete.
-- Contato: WhatsApp (11) 96742-9055 (mesmo número dos links `wa.me/5511967429055`). **E-mail de contato: A CONFIRMAR com o dono** (o dono pediu "o e-mail que envia os e-mails aos usuários", mas o endereço literal não pode constar nos arquivos sem ele informar qual publicar). Até lá, `js/loja.js` traz `email: ''` e as páginas **omitem** a linha de e-mail quando vazio (testar isso); `LEIA-ME`/handoff lembram de preencher.
+- Contato: WhatsApp (11) 96742-9055 (mesmo número dos links `wa.me/5511967429055`). **E-mail de contato: o dono informou o endereço (o mesmo que envia os e-mails aos usuários) e autorizou publicá-lo como contato do site; o valor literal fica só em `js/loja.js` (`email`)**, nunca em URLs/segredos/outros arquivos de doc. As páginas **omitem** a linha de e-mail se o campo estiver vazio (testar isso).
 - Prazo de exemplo: **7 dias úteis** (entrega) — texto "Prazo estimado de entrega: 7 dias úteis (exemplo)". Arrependimento: 7 dias corridos a partir do recebimento (CDC art. 49).
 - Páginas e textos legais são **modelo para revisão** (não são aconselhamento jurídico); dizer isso no handoff, não na tela pública.
 
