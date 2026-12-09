@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
   PRISMA — Carrinho (carrinho.html)
-  Lista os itens do carrinho, calcula o frete (valor de teste) e segue
-  para pagamento.html.
+  Lista os itens do carrinho, busca o endereço pelo CEP (ViaCEP), calcula o
+  frete (função "frete"; valor de teste se indisponível) e segue para pagamento.html.
   Arquivos ligados:
     css/style.css     — visual (o mesmo da página inicial)
     js/catalogo.js    — catálogo de categorias e produtos
@@ -17,7 +17,7 @@
 <!-- Página já é escura: avisa o navegador/extensões para NÃO aplicar modo escuro forçado (que acinzenta textos e linhas coloridas) -->
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://tulvfysmknfffsivxhty.supabase.co wss://tulvfysmknfffsivxhty.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://tulvfysmknfffsivxhty.supabase.co wss://tulvfysmknfffsivxhty.supabase.co https://viacep.com.br; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>PRISMA — Carrinho</title>
 <meta name="robots" content="noindex">
@@ -97,14 +97,44 @@
             <label for="cep">CEP de entrega</label>
             <div class="res-cep-campo">
               <input type="text" id="cep" name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" aria-describedby="cep-erro">
-              <button type="submit" class="btn btn-ghost" id="calcular-frete">Calcular frete</button>
+              <button type="submit" class="btn btn-ghost" id="buscar-cep">Buscar CEP</button>
             </div>
             <p class="campo-erro" id="cep-erro" role="alert"></p>
           </form>
 
+          <!-- Endereço devolvido pelo ViaCEP (só texto) e dados que faltam; aparece depois de buscar o CEP -->
+          <form class="res-end" id="form-endereco" novalidate hidden>
+            <div class="res-endereco" id="endereco-bloco" aria-live="polite" hidden></div>
+
+            <div class="res-campo">
+              <label for="numero">Número</label>
+              <input type="text" id="numero" name="numero" maxlength="10" autocomplete="off" aria-required="true" aria-describedby="numero-erro">
+              <label class="res-check" for="sem-numero"><input type="checkbox" id="sem-numero"> Sem número (S/N)</label>
+              <p class="campo-erro" id="numero-erro" role="alert"></p>
+            </div>
+            <div class="res-campo">
+              <label for="complemento">Complemento (opcional)</label>
+              <input type="text" id="complemento" name="complemento" maxlength="60" autocomplete="off" placeholder="Apto, bloco, sala…">
+            </div>
+            <div class="res-campo">
+              <label for="observacoes">Observações (opcional)</label>
+              <textarea id="observacoes" name="observacoes" maxlength="300" rows="3" aria-describedby="obs-contador" placeholder="Ex.: deixar com o porteiro"></textarea>
+              <p class="res-contador" id="obs-contador">0/300</p>
+            </div>
+
+            <button type="submit" class="btn btn-ghost" id="calcular-frete">Calcular frete</button>
+            <p class="campo-erro" id="frete-erro" role="alert"></p>
+          </form>
+
+          <p class="res-aviso" id="frete-aviso" role="status"></p>
+          <fieldset class="frete-opcoes" id="frete-opcoes" hidden>
+            <legend>Opções de entrega</legend>
+          </fieldset>
+
           <div class="res-linha" id="res-frete-linha"><span>Frete</span><span id="res-frete">—</span></div>
+          <div class="res-linha" id="res-prazo-linha"><span>Prazo estimado</span><span id="res-prazo">—</span></div>
           <div class="res-linha res-total"><span>Total</span><span id="res-total">—</span></div>
-          <p class="res-nota">O frete é um valor de teste (R$ 50,00 para qualquer CEP).</p>
+          <p class="res-nota">O frete é calculado pelo CEP de entrega e pelos itens do carrinho.</p>
 
           <button type="button" class="btn btn-primary" id="ir-pagamento" disabled>Ir para o pagamento</button>
         </aside>

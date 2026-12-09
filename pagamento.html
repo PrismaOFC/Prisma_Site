@@ -80,13 +80,24 @@
       <div class="pag-conteudo" id="pag-resumo" hidden>
         <p class="pag-aviso" id="pag-aviso" role="note">Pagamento de teste — nenhum valor será cobrado</p>
 
-        <section class="carrinho-resumo pag-card" aria-label="Resumo do pedido">
-          <h2>Pedido <span class="pag-codigo" id="pag-codigo"></span></h2>
-          <ul class="pag-itens" id="pag-itens"></ul>
-          <div class="res-linha" id="pag-subtotal"><span>Subtotal</span><span></span></div>
-          <div class="res-linha" id="pag-frete"><span>Frete</span><span></span></div>
-          <div class="res-linha res-total" id="pag-total"><span>Total</span><span></span></div>
-        </section>
+        <div class="pag-principal">
+          <section class="carrinho-resumo pag-card" aria-label="Resumo do pedido">
+            <h2>Pedido <span class="pag-codigo" id="pag-codigo"></span></h2>
+            <ul class="pag-itens" id="pag-itens"></ul>
+            <div class="res-linha" id="pag-subtotal"><span>Subtotal</span><span></span></div>
+            <div class="res-linha" id="pag-frete"><span>Frete</span><span></span></div>
+            <div class="res-linha res-total" id="pag-total"><span>Total</span><span></span></div>
+          </section>
+
+          <section class="carrinho-resumo pag-card" id="pag-entrega" aria-label="Entrega">
+            <h2>Entrega</h2>
+            <p class="pag-endereco" id="pag-entrega-endereco"></p>
+            <p class="pag-entrega-linha" id="pag-entrega-complemento" hidden><span>Complemento</span> <span></span></p>
+            <div class="res-linha" id="pag-entrega-metodo"><span>Envio</span><span></span></div>
+            <div class="res-linha" id="pag-entrega-prazo"><span>Prazo estimado</span><span></span></div>
+            <p class="pag-entrega-linha" id="pag-entrega-obs" hidden><span>Observações</span> <span></span></p>
+          </section>
+        </div>
 
         <div class="pag-lateral">
           <section class="carrinho-resumo pag-card" aria-label="Link de pagamento">
