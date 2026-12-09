@@ -33,7 +33,11 @@ Erros do Melhor Envio aparecem em *Edge Functions → frete → Logs* (sem o tok
   automática ainda **não** foi feita: antes de vencer, gere um novo e troque o segredo
   `MELHOR_ENVIO_TOKEN`. Token vencido → a função volta a responder 503 e o site mostra o frete de teste.
 - **Medidas e pesos são provisórios**: todo produto conta como caixa 15×10×16 cm (largura×altura×comprimento; o mínimo dos Correios é 11×2×16), 0,3 kg, seguro R$ 100,00
-  por unidade. Para trocar, edite o topo de `cotacao.ts` (`MEDIDAS_PADRAO` para todos, `MEDIDAS_POR_ID`
-  para um produto específico) e publique a função de novo. As medidas em cm são arredondadas para cima (ex.: 12,3 → 13).
-- Origem do frete: CEP 02859-210 (`ORIGEM_CEP` em `cotacao.ts`).
+  por unidade (os preços agora variam de R$ 29,90 a R$ 189,90: ajuste o `insurance_value` por produto).
+  Para trocar, edite o topo de `supabase/functions/_shared/cotacao.ts` (`MEDIDAS_PADRAO` para todos,
+  `MEDIDAS_POR_ID` para um produto específico) e publique de novo as funções `frete` **e** `orcamento`
+  (as duas usam as mesmas medidas; se ficarem diferentes, o orçamento acusa frete alterado). As medidas em cm são arredondadas para cima (ex.: 12,3 → 13).
+- Origem do frete: CEP 02859-210 (`ORIGEM_CEP` em `_shared/cotacao.ts`).
+- A função `orcamento` usa os mesmos segredos: com token ela recota no Melhor Envio ao ir para o pagamento
+  e recusa o frete de teste; sem token só aceita o frete de teste.
 - Pendência: limite de requisições por IP (hoje a função só limita o tamanho da entrada).

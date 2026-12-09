@@ -1,9 +1,10 @@
-// Testes da lógica pura da Edge Function "frete" (sem rede).
+// Testes da lógica pura das Edge Functions "frete" e "orcamento" (sem rede).
 // Rodar: node --experimental-strip-types tests/frete.test.mjs
 import assert from 'node:assert/strict';
 import {
   ORIGEM_CEP, MEDIDAS_PADRAO, validarEntrada, montarPedido, interpretarResposta, falhaDoMelhorEnvio,
-} from '../supabase/functions/frete/cotacao.ts';
+} from '../supabase/functions/_shared/cotacao.ts';
+import { FRETE_TESTE, validarOrcamento, conferirCarrinho, orcar } from '../supabase/functions/_shared/orcamento.ts';
 
 let falhas = 0, total = 0;
 function teste(nome, fn) {
@@ -175,6 +176,125 @@ teste('falhaDoMelhorEnvio mapeia status do Melhor Envio para a resposta ao site'
   assert.equal(falhaDoMelhorEnvio(500).status, 503);
   assert.equal(falhaDoMelhorEnvio(503).status, 503);
   assert.equal(falhaDoMelhorEnvio(0).status, 503);   // rede/tempo esgotado
+});
+
+// ---------- orcamento: validarOrcamento ----------
+const SUP = 'suporte-para-headset', VASO = 'vaso-geometrico';
+const OK = { cep: '02859-210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] };
+teste('validarOrcamento aceita cep, opção e itens (cep limpo)', () => {
+  assert.deepEqual(validarOrcamento(OK), { ok: true, cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 },
+    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] });
+});
+teste('validarOrcamento usa as regras de validarEntrada para cep e itens', () => {
+  assert.match(validarOrcamento({ ...OK, cep: '123' }).erro, /CEP/);
+  assert.equal(validarOrcamento({ ...OK, itens: [] }).ok, false);
+  assert.equal(validarOrcamento({ ...OK, itens: [{ id: "a' or 1=1", quantidade: 1 }] }).ok, false);
+  assert.equal(validarOrcamento({ ...OK, itens: [{ id: 'a', quantidade: 11 }] }).ok, false);
+  for (const c of [null, [], 'x']) assert.equal(validarOrcamento(c).ok, false);
+});
+teste('validarOrcamento recusa produto repetido na lista', () => {
+  const r = validarOrcamento({ ...OK, itens: [{ id: SUP, quantidade: 1 }, { id: SUP, quantidade: 1 }] });
+  assert.equal(r.ok, false); assert.match(r.erro, /repetido/);
+});
+for (const [nome, opcao] of [
+  ['sem opção', undefined], ['opção nula', null], ['opção string', 'teste'], ['id vazio', { id: '', preco_centavos: 5000 }],
+  ['id numérico', { id: 1, preco_centavos: 5000 }], ['id com 61 caracteres', { id: 'a'.repeat(61), preco_centavos: 1 }],
+  ['id com quebra de linha', { id: 'a\nb', preco_centavos: 1 }], ['preço fracionário', { id: '1', preco_centavos: 32.5 }],
+  ['preço em reais (string)', { id: '1', preco_centavos: '3250' }], ['preço negativo', { id: '1', preco_centavos: -1 }],
+  ['preço acima do limite', { id: '1', preco_centavos: 10_000_001 }], ['sem preço', { id: '1' }],
+]) {
+  teste('validarOrcamento recusa opção: ' + nome, () => {
+    const r = validarOrcamento({ ...OK, opcao });
+    assert.equal(r.ok, false); assert.match(r.erro, /frete/i);
+  });
+}
+
+// ---------- orcamento: conferirCarrinho e orcar ----------
+const linha = (produto, quantidade, preco_centavos, nome, disponivel = true) => ({ produto, nome, preco_centavos, quantidade, disponivel });
+const LINHAS = [linha(SUP, 2, 8990, 'Suporte para Headset'), linha(VASO, 1, 7990, 'Vaso Geométrico')];
+const pedido = (extra = {}) => { const v = validarOrcamento({ ...OK, ...extra }); assert.equal(v.ok, true, v.erro); return v; };
+const AGORA = new Date('2026-12-09T12:00:00.000Z');
+const COTACAO = [{ id: '1', nome: 'PAC', empresa: 'Correios', preco: 32.5, prazoMin: 6, prazoMax: 9 },
+  { id: '2', nome: 'SEDEX', empresa: 'Correios', preco: 48.9, prazoMin: 2, prazoMax: 3 }];
+
+teste('orcar sem token: frete de teste (5000 centavos, prazo 7) e total em centavos inteiros', () => {
+  const r = orcar(pedido(), LINHAS, null, AGORA);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.corpo, {
+    itens: [
+      { id: SUP, nome: 'Suporte para Headset', preco_centavos: 8990, quantidade: 2, total_centavos: 17980 },
+      { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1, total_centavos: 7990 }],
+    subtotal_centavos: 25970,
+    frete: { id: 'teste', nome: 'Frete de teste', empresa: '', prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000, frete_alterado: false },
+    total_centavos: 30970,
+    calculado_em: '2026-12-09T12:00:00.000Z',
+  });
+  assert.deepEqual(FRETE_TESTE, { id: 'teste', nome: 'Frete de teste', empresa: '', prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000 });
+});
+teste('orcar segue a ordem do carrinho no servidor (não a da requisição)', () => {
+  const r = orcar(pedido({ itens: [{ id: VASO, quantidade: 1 }, { id: SUP, quantidade: 2 }] }), LINHAS, null, AGORA);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.corpo.itens.map((i) => i.id), [SUP, VASO]);
+});
+teste('orcar: preço vem do banco, nunca da requisição (campos extras ignorados)', () => {
+  const v = validarOrcamento({ ...OK, itens: [{ id: SUP, quantidade: 2, preco: 1 }, { id: VASO, quantidade: 1, preco_centavos: 1 }], subtotal_centavos: 1 });
+  assert.equal(v.ok, true);
+  assert.equal(orcar(v, LINHAS, null, AGORA).corpo.subtotal_centavos, 25970);
+});
+teste('orcar sem token recusa opção real (frete_mudou)', () => {
+  const r = orcar(pedido({ opcao: { id: '1', preco_centavos: 3250 } }), LINHAS, null, AGORA);
+  assert.equal(r.status, 409); assert.equal(r.corpo.erro, 'frete_mudou');
+});
+teste('orcar com token nunca aceita a opção "teste" (frete_mudou)', () => {
+  const r = orcar(pedido(), LINHAS, COTACAO, AGORA);
+  assert.equal(r.status, 409); assert.equal(r.corpo.erro, 'frete_mudou');
+});
+teste('orcar com token procura a opção pelo id na nova cotação', () => {
+  const r = orcar(pedido({ opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.corpo.frete, { id: '2', nome: 'SEDEX', empresa: 'Correios', prazoMin: 2, prazoMax: 3, teste: false, preco_centavos: 4890, frete_alterado: false });
+  assert.equal(r.corpo.total_centavos, 25970 + 4890);
+});
+teste('orcar com token: preço da opção mudou → frete_alterado com o preço novo', () => {
+  const r = orcar(pedido({ opcao: { id: '1', preco_centavos: 3000 } }), LINHAS, COTACAO, AGORA);
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.frete.preco_centavos, 3250); assert.equal(r.corpo.frete.frete_alterado, true);
+  assert.equal(r.corpo.total_centavos, 25970 + 3250);
+});
+teste('orcar com token: opção sumiu da cotação (ou cotação vazia) → frete_mudou', () => {
+  assert.equal(orcar(pedido({ opcao: { id: '9', preco_centavos: 3250 } }), LINHAS, COTACAO, AGORA).corpo.erro, 'frete_mudou');
+  assert.equal(orcar(pedido({ opcao: { id: '1', preco_centavos: 3250 } }), LINHAS, [], AGORA).corpo.erro, 'frete_mudou');
+});
+teste('orcar converte reais da cotação em centavos sem erro de arredondamento', () => {
+  const r = orcar(pedido({ opcao: { id: 'x', preco_centavos: 1001 } }), LINHAS, [{ id: 'x', nome: 'X', empresa: '', preco: 10.01, prazoMin: null, prazoMax: null }], AGORA);
+  assert.equal(r.corpo.frete.preco_centavos, 1001); assert.equal(r.corpo.frete.frete_alterado, false);
+  assert.ok(Number.isInteger(r.corpo.total_centavos));
+});
+teste('conferirCarrinho: quantidade, produto a mais ou a menos → itens_mudaram', () => {
+  for (const linhas of [
+    [linha(SUP, 3, 8990, 'S'), linha(VASO, 1, 7990, 'V')],
+    [linha(SUP, 2, 8990, 'S')],
+    [...LINHAS, linha('porta-velas', 1, 5490, 'P')],
+    [],
+  ]) {
+    const r = conferirCarrinho(pedido(), linhas);
+    assert.equal(r?.status, 409); assert.equal(r.corpo.erro, 'itens_mudaram');
+    assert.equal(orcar(pedido(), linhas, null, AGORA).corpo.erro, 'itens_mudaram');
+  }
+  assert.equal(conferirCarrinho(pedido(), LINHAS), null);
+});
+teste('conferirCarrinho: produto inativo ou fora da tabela → produto_indisponivel com os ids', () => {
+  const linhas = [linha(SUP, 2, null, null, false), linha(VASO, 1, 7990, 'Vaso Geométrico')];
+  const r = orcar(pedido(), linhas, null, AGORA);
+  assert.equal(r.status, 409); assert.equal(r.corpo.erro, 'produto_indisponivel');
+  assert.deepEqual(r.corpo.produtos, [SUP]);
+  assert.equal(typeof r.corpo.mensagem, 'string');
+});
+teste('conferirCarrinho: linha do banco com preço inválido é tratada como indisponível', () => {
+  for (const preco of [0, -1, 1.5, null, '8990']) {
+    const r = orcar(pedido(), [linha(SUP, 2, preco, 'S'), LINHAS[1]], null, AGORA);
+    assert.equal(r.corpo.erro, 'produto_indisponivel', String(preco));
+  }
 });
 
 console.log(`\n${total - falhas}/${total} ok, falhas: ${falhas}`);
