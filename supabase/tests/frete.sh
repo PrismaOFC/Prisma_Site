@@ -32,10 +32,16 @@ if [[ "$s" == "204" ]] && grep -qi '^access-control-allow-origin: https://prisma
 s=$(curl -s -D "$RESP.h" -o /dev/null -w "%{http_code}" -X OPTIONS "$URL" -H "Origin: https://malicioso.example" -H "Access-Control-Request-Method: POST")
 if ! grep -qi '^access-control-allow-origin: https://malicioso.example' "$RESP.h"; then echo "ok   CORS não libera outra origem"; else echo "FALHOU CORS outra origem"; falhas=$((falhas+1)); fi
 rm -f "$RESP.h"
+# Seguro (só depois de publicar a versão com seguro opcional): o navegador manda só seguro:true|false;
+# o valor declarado sai de public.produtos. Tipo errado → 400; produto que não está no banco → 503 (nunca usa valor do navegador).
+espera "seguro string → 400"         '{"cep":"01018020","itens":'"$OK_ITENS"',"seguro":"sim"}' 400 'seguro'
+espera "seguro null → 400"           '{"cep":"01018020","itens":'"$OK_ITENS"',"seguro":null}' 400 'seguro'
+espera "seguro c/ produto fora do banco → 503" '{"cep":"01018020","itens":[{"id":"nao-existe-xyz","quantidade":1}],"seguro":true}' 503 'frete_indisponivel'
 VALIDO='{"cep":"01018-020","itens":'"$OK_ITENS"'}'
 if [[ "${COM_TOKEN:-0}" == "1" ]]; then
   s=$(chama "$VALIDO"); [[ "$s" == "200" || "$s" == "502" ]] && echo "ok   válido com token → $s ($(cat "$RESP"))" || { echo "FALHOU válido com token ($s: $(cat "$RESP"))"; falhas=$((falhas+1)); }
 else
   espera "válido sem token → 503"    "$VALIDO" 503 'frete_teste'
+  espera "seguro c/ produto do banco sem token → 503" '{"cep":"01018020","itens":[{"id":"vaso-geometrico","quantidade":2}],"seguro":true}' 503 'frete_teste'
 fi
 echo "falhas: $falhas"; exit $falhas

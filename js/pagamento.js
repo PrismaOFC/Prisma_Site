@@ -5,7 +5,7 @@
    de pagamento de teste. Nenhum valor é cobrado.
    O snapshot (versao 2) traz os valores em CENTAVOS inteiros devolvidos pela função
    "orcamento" do servidor, além de endereço, número, complemento, observações, opção de
-   frete e prazo. Tudo é validado antes de mostrar (inteiros, itens somam o subtotal,
+   frete, prazo e seguro (boolean). Tudo é validado antes de mostrar (inteiros, itens somam o subtotal,
    total = subtotal + frete); snapshots antigos (sem versao 2, em reais) são "não encontrado".
    Só o código validado (PRISMA- + 6 de A-Z0-9) vem da URL; todo o resto
    entra por textContent. Precisa ser carregado ANTES de main.js.
@@ -31,7 +31,7 @@
     if (!e || typeof e !== 'object' || !texto(e.logradouro, 0, 120) || !texto(e.bairro, 0, 120) || !texto(e.cidade, 1, 80) || !/^[A-Z]{2}$/.test(e.uf || '')) return false;
     if (typeof p.cep !== 'string' || !/^\d{8}$/.test(p.cep) || typeof p.semNumero !== 'boolean') return false;
     if (p.semNumero ? p.numero !== '' : !(typeof p.numero === 'string' && /^[A-Za-z0-9\-\/ ]{1,10}$/.test(p.numero))) return false;
-    if (!texto(p.complemento, 0, 60) || !texto(p.observacoes, 0, 300) || !texto(p.prazo, 1, 80)) return false;
+    if (!texto(p.complemento, 0, 60) || !texto(p.observacoes, 0, 300) || !texto(p.prazo, 1, 80) || typeof p.seguro !== 'boolean') return false;
     if (!o || typeof o !== 'object' || !texto(o.id, 1, 60) || !texto(o.nome, 1, 80) || !texto(o.empresa, 0, 80)) return false;
     if (!inteiro(o.preco_centavos, 0) || !prazoOk(o.prazoMin) || !prazoOk(o.prazoMax) || typeof o.teste !== 'boolean') return false;
     return o.preco_centavos === p.frete_centavos;
@@ -58,7 +58,7 @@
     return e;
   }
 
-  // Linha opcional (complemento / observações): some quando vazia
+  // Linha opcional (complemento / seguro / observações): some quando vazia
   function opcional(id, valor) {
     const linha = $(id);
     linha.hidden = !valor;
@@ -81,6 +81,7 @@
     opcional('pag-entrega-complemento', p.complemento);
     $('pag-entrega-metodo').lastElementChild.textContent = `${p.opcao.empresa} ${p.opcao.nome}`.trim();
     $('pag-entrega-prazo').lastElementChild.textContent = p.prazo;
+    opcional('pag-entrega-seguro', p.seguro ? 'incluído' : '');
     opcional('pag-entrega-obs', p.observacoes);
     $('pag-link').value = location.href;
     mostrar('ok');

@@ -1,23 +1,23 @@
 // Lógica pura do orçamento (Edge Function "orcamento"): confere o carrinho gravado no banco
 // contra o que o site enviou e monta itens, subtotal, frete e total — tudo em CENTAVOS inteiros.
 // O preço vem sempre do banco (função carrinho_orcar); da requisição só se usam cep, ids,
-// quantidades e a opção de frete escolhida (id + preço que a pessoa viu).
+// quantidades, a opção de frete escolhida (id + preço que a pessoa viu) e se quer seguro (boolean).
 // Só sintaxe TypeScript "apagável", para o Node rodar os testes com --experimental-strip-types.
-import { ehObjeto, validarEntrada, type Item, type Opcao } from "./cotacao.ts";
+import { ehObjeto, validarEntrada, MAX_PRECO_CENTAVOS, type Item, type Opcao, type Precos } from "./cotacao.ts";
 
-export const MAX_PRECO_CENTAVOS = 10_000_000;
+export { MAX_PRECO_CENTAVOS };
 // Frete de teste: só vale enquanto o token do Melhor Envio não está configurado.
 export const FRETE_TESTE = Object.freeze({ id: "teste", nome: "Frete de teste", empresa: "", prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000 });
 
 export type OpcaoEscolhida = { id: string; preco_centavos: number };
-export type PedidoOrcamento = { ok: true; cep: string; itens: Item[]; opcao: OpcaoEscolhida };
+export type PedidoOrcamento = { ok: true; cep: string; itens: Item[]; seguro: boolean; opcao: OpcaoEscolhida };
 // Uma linha de public.carrinho_orcar(): preço/nome nulos quando o produto não está na tabela.
 export type LinhaCarrinho = { produto: string; nome: string | null; preco_centavos: number | null; quantidade: number; disponivel: boolean };
 export type FreteOrcado = { id: string; nome: string; empresa: string; prazoMin: number | null; prazoMax: number | null; teste: boolean;
   preco_centavos: number; frete_alterado: boolean };
 export type Orcamento = {
   itens: { id: string; nome: string; preco_centavos: number; quantidade: number; total_centavos: number }[];
-  subtotal_centavos: number; frete: FreteOrcado; total_centavos: number; calculado_em: string;
+  subtotal_centavos: number; frete: FreteOrcado; seguro: boolean; total_centavos: number; calculado_em: string;
 };
 export type Recusa = { status: 409; corpo: { erro: "itens_mudaram" | "produto_indisponivel" | "frete_mudou"; mensagem: string; produtos?: string[] } };
 export type Resultado = { status: 200; corpo: Orcamento } | Recusa;
@@ -33,8 +33,12 @@ export function validarOrcamento(corpo: unknown): PedidoOrcamento | { ok: false;
   if (!ehObjeto(o) || typeof o.id !== "string" || !ID_OPCAO.test(o.id) || !centavosOk(o.preco_centavos, 0)) {
     return { ok: false, erro: "Opção de frete inválida." };
   }
-  return { ok: true, cep: v.cep, itens: v.itens, opcao: { id: o.id, preco_centavos: o.preco_centavos } };
+  return { ok: true, cep: v.cep, itens: v.itens, seguro: v.seguro, opcao: { id: o.id, preco_centavos: o.preco_centavos } };
 }
+
+// Preços do banco (linhas já conferidas por conferirCarrinho) para o valor declarado do seguro.
+export const precosDasLinhas = (linhas: LinhaCarrinho[]): Precos =>
+  Object.fromEntries(linhas.map((l) => [l.produto, l.preco_centavos as number]));
 
 const recusa = (erro: Recusa["corpo"]["erro"], mensagem: string, produtos?: string[]): Recusa =>
   ({ status: 409, corpo: produtos ? { erro, mensagem, produtos } : { erro, mensagem } });
@@ -78,6 +82,7 @@ export function orcar(pedido: PedidoOrcamento, linhas: LinhaCarrinho[], cotacao:
       itens,
       subtotal_centavos: subtotal,
       frete: { ...frete, frete_alterado: frete.preco_centavos !== pedido.opcao.preco_centavos },
+      seguro: pedido.seguro,
       total_centavos: subtotal + frete.preco_centavos,
       calculado_em: agora.toISOString(),
     },
