@@ -122,7 +122,7 @@ teste('sessão inválida mostra Entrar sem erro', async b => {
 
 // ---------- Task 5: página de login ----------
 const json = (status, corpo, atraso = 0) => async () => { if (atraso) await new Promise(r => setTimeout(r, atraso)); return { status, contentType: 'application/json', body: JSON.stringify(corpo) }; };
-const disp = (u, e) => json(200, [{ usuario_livre: u, email_livre: e }]);
+const disp = u => json(200, [{ usuario_livre: u }]);
 async function preencherCadastro(p, { nome = 'Ana Silva', usuario = 'ana.silva', email = 'ana@x.com', senha = 'Senha!123' } = {}) {
   await p.goto(`${BASE}/login.html#criar`);
   await p.fill('#cad-nome', nome); await p.fill('#cad-usuario', usuario);
@@ -131,7 +131,7 @@ async function preencherCadastro(p, { nome = 'Ana Silva', usuario = 'ana.silva',
 const textoToasts = p => p.locator('.toast').allTextContents().then(t => t.join(' | '));
 
 teste('cadastro: usuário repetido mostra toast', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(false, true) } });
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(false) } });
   await preencherCadastro(p); await p.click('#form-cadastro button[type=submit]');
   await p.locator('.toast').first().waitFor();
   confere((await textoToasts(p)).includes('Esse nome de usuário já está em uso.'), await textoToasts(p));
@@ -139,7 +139,8 @@ teste('cadastro: usuário repetido mostra toast', async b => {
 });
 
 teste('cadastro: e-mail repetido mostra toast', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, false) } });
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
+    '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [] }) } });
   await preencherCadastro(p); await p.click('#form-cadastro button[type=submit]');
   await p.locator('.toast').first().waitFor();
   confere((await textoToasts(p)).includes('Já existe uma conta com esse e-mail.'), await textoToasts(p));
@@ -157,7 +158,7 @@ teste('cadastro: usuário inválido e senha curta mostram erro no campo', async 
 
 teste('cadastro: duplo clique envia uma vez e mostra "Confira seu e-mail"', async b => {
   const p = await novaPagina(b, 'desktop', { rotas: {
-    '/rpc/disponibilidade': disp(true, true),
+    '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }, 400) } });
   await preencherCadastro(p);
   await p.locator('#form-cadastro button[type=submit]').dblclick();
@@ -362,7 +363,7 @@ teste('senha: requisitos seguem as regras do servidor (A-Z, a-z, 0-9 e símbolos
 });
 
 teste('senha: servidor recusa senha fraca e o site avisa', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(422, { code: 'weak_password', message: 'Password should contain at least one character of each', weak_password: { reasons: ['characters'] } }) } });
   await preencherCadastro(p, { senha: 'Senha!123' });
   await p.click('#form-cadastro button[type=submit]');
@@ -372,7 +373,7 @@ teste('senha: servidor recusa senha fraca e o site avisa', async b => {
 });
 
 teste('senha: cadastro só envia com os 5 requisitos', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) } });
   for (const fraca of ['senhasemnada', 'Senha1234', 'Senha!abc', 'senha!123', 'SENHA!123', 'Sa1!']) {
     await preencherCadastro(p, { senha: fraca });
@@ -391,7 +392,7 @@ teste('senha: cadastro só envia com os 5 requisitos', async b => {
 const hashRecuperacao = () => { const s = JSON.parse(sessaoFalsa()); return `#access_token=${s.access_token}&refresh_token=r&expires_in=3600&token_type=bearer&type=recovery`; };
 
 teste('e-mail: o link do cadastro volta para email-confirmado.html', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) } });
   await preencherCadastro(p);
   await p.click('#form-cadastro button[type=submit]');
@@ -526,7 +527,7 @@ teste('captcha: entrar envia o token para a função entrar e renova o captcha',
 teste('captcha: cadastro e esqueci a senha enviam o token ao Supabase', async b => {
   const corpos = {};
   const guardar = (nome, resp) => async route => { corpos[nome] = route.request().postDataJSON(); return resp; };
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': guardar('signup', { status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) }),
     '/auth/v1/recover': guardar('recover', { status: 200, contentType: 'application/json', body: '{}' }) } });
   await preencherCadastro(p);
@@ -542,7 +543,7 @@ teste('captcha: cadastro e esqueci a senha enviam o token ao Supabase', async b 
 
 teste('captcha: recusa do servidor mostra aviso de robô (cadastro, entrar e esqueci)', async b => {
   const recusa = json(400, { code: 'captcha_failed', error_code: 'captcha_failed', msg: 'captcha protection: request disallowed (invalid-input-response)' });
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true), '/auth/v1/signup': recusa, '/auth/v1/recover': recusa,
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true), '/auth/v1/signup': recusa, '/auth/v1/recover': recusa,
     '/functions/v1/entrar': json(400, { erro: 'Não foi possível confirmar que você não é um robô. Tente de novo.' }) } });
   await preencherCadastro(p);
   await p.click('#form-cadastro button[type=submit]');
@@ -1080,7 +1081,8 @@ const OPCOES = [{ id: '1', nome: 'PAC', empresa: 'Correios', preco: 32.5, prazoM
   { id: '3', nome: '.Package', empresa: 'Jadlog', preco: 41, prazoMin: null, prazoMax: null },
   { id: '2', nome: 'SEDEX', empresa: 'Correios', preco: 48.9, prazoMin: 2, prazoMax: 3 }];
 const freteReal = json(200, { opcoes: OPCOES });
-const frete503 = json(503, { erro: 'frete_indisponivel', mensagem: 'Cotação indisponível.' });
+const frete503 = json(503, { erro: 'frete_teste', mensagem: 'Cotação real ainda não configurada.' });   // sem token: frete de teste
+const freteForaDoAr = json(503, { erro: 'frete_indisponivel', mensagem: 'Cotação indisponível.' });
 // Preços da migração 0007 (o que o servidor cobra): id -> {nome, centavos}
 const PRECOS_SQL = new Map([...fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/0007_produtos.sql'), 'utf8')
   .matchAll(/\('([a-z0-9-]+)',\s*'([^']+)',\s*(\d+)\)/g)].map(m => [m[1], { nome: m[2], centavos: +m[3] }]));
@@ -1197,6 +1199,31 @@ teste('checkout: limpar carrinho pede confirmação, cancelar mantém e confirma
   await p.locator('#carrinho-vazio').waitFor({ state: 'visible' });
   confere((await lerCarrinhoLocal(p)) === null, 'localStorage deveria estar vazio');
   confere(!(await p.locator('#carrinho-conteudo').isVisible()), 'resumo visível com carrinho vazio');
+});
+
+teste('checkout: logado, voltar à aba (SIGNED_IN repetido) não relê perfil nem carrinho', async b => {
+  const sv = servidorCarrinho([{ produto: VASO, quantidade: 1 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirCarrinho(p, null);
+  const chamadasDe = nome => p.chamadas.filter(u => u.includes(nome)).length;
+  const antes = [chamadasDe('meu_perfil'), chamadasDe('carrinho_listar')];
+  const viu = await p.evaluate(() => new Promise(ok => {
+    window.sb.auth.onAuthStateChange(e => { if (e === 'SIGNED_IN') setTimeout(() => ok(true), 300); });   // registrado depois dos do site: roda depois deles
+    setTimeout(() => ok(false), 4000);
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  }));
+  confere(viu, 'o supabase-js não repetiu SIGNED_IN: o teste não prova nada');
+  confere(chamadasDe('meu_perfil') === antes[0] && chamadasDe('carrinho_listar') === antes[1],
+    `releu: perfil ${antes[0]}→${chamadasDe('meu_perfil')}, carrinho ${antes[1]}→${chamadasDe('carrinho_listar')}`);
+});
+
+teste('checkout: logado com produto que saiu do catálogo: ele some da conta e a lista não trava', async b => {
+  const sv = servidorCarrinho([{ produto: VASO, quantidade: 1 }, { produto: 'produto-que-saiu', quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirCarrinho(p, null);
+  confere(await p.locator('#carrinho-itens li').count() === 1, 'deveria listar só o vaso');
+  confere(sv.definir.some(c => c.p_produto === 'produto-que-saiu' && c.p_quantidade === 0), 'não removeu o produto da conta');
+  confere(!sv.itens.some(i => i.produto === 'produto-que-saiu'), 'produto continua na conta');
 });
 
 teste('checkout: CEP com menos de 8 dígitos dá erro no campo; CEP válido mostra frete e total', async b => {
@@ -1755,8 +1782,8 @@ teste('frete: cotação real mostra as opções (rádio), a mais barata marcada 
   confere(!(await p.locator('#ir-pagamento').isDisabled()), 'pagamento deveria habilitar');
 });
 
-teste('frete: 503, 502 "frete_falhou", rede e tempo viram o frete de teste com o aviso; prazo "7 dias úteis (exemplo)"', async b => {
-  for (const frete of [frete503, json(502, { erro: 'frete_falhou', mensagem: 'x' }), ABORTA, json(200, { lixo: 1 })]) {
+teste('frete: sem token do Melhor Envio (503 "frete_teste") vira o frete de teste com o aviso; prazo "7 dias úteis (exemplo)"', async b => {
+  for (const frete of [frete503]) {
     const p = await comEndereco(b, { frete });
     await endereco(p);
     await clicarCalcular(p);
@@ -1767,6 +1794,19 @@ teste('frete: 503, 502 "frete_falhou", rede e tempo viram o frete de teste com o
     confere(await resumo(p, '#res-frete-linha') === 'Frete R$ 50,00 (valor de teste)', await FRETE_LINHA(p));
     confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado 7 dias úteis (exemplo)', await resumo(p, '#res-prazo-linha'));
     confere(await resumo(p, '#res-total') === 'R$ 229,80', 'total');
+    await p.context().close();
+  }
+});
+
+teste('frete: token vencido (503 "frete_indisponivel"), 502 "frete_falhou", rede, tempo e resposta estranha mostram erro, sem frete de teste e sem liberar o pagamento', async b => {
+  for (const frete of [freteForaDoAr, json(502, { erro: 'frete_falhou', mensagem: 'x' }), ABORTA, json(200, { lixo: 1 })]) {
+    const p = await comEndereco(b, { frete });
+    await endereco(p);
+    await clicarCalcular(p);
+    await p.waitForFunction(() => document.getElementById('frete-erro').textContent.trim() !== '');
+    confere((await erroTxt(p, '#frete-erro')).includes('Cotação de frete indisponível'), 'mensagem: ' + await erroTxt(p, '#frete-erro'));
+    confere(await resumo(p, '#res-frete') === '—' && await p.locator('#frete-opcoes input').count() === 0, 'mostrou frete');
+    confere(await p.locator('#ir-pagamento').isDisabled(), 'liberou pagamento');
     await p.context().close();
   }
 });

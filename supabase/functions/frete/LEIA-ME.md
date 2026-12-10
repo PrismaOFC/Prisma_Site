@@ -1,6 +1,6 @@
 # Função `frete` — como ativar a cotação real (Melhor Envio)
 
-Enquanto o token não estiver configurado, a função responde `503 {"erro":"frete_indisponivel"}`
+Enquanto o token não estiver configurado, a função responde `503 {"erro":"frete_teste"}`
 e o site usa o frete de teste (R$ 50,00, "valor de teste"). Nada é cobrado nem enviado ao Melhor Envio.
 
 ## 1. Criar o aplicativo e o token no Melhor Envio
@@ -31,7 +31,7 @@ Erros do Melhor Envio aparecem em *Edge Functions → frete → Logs* (sem o tok
 ## Atenção
 - **O token vence**: o access_token do OAuth dura **30 dias** (o refresh_token, 45). A renovação
   automática ainda **não** foi feita: antes de vencer, gere um novo e troque o segredo
-  `MELHOR_ENVIO_TOKEN`. Token vencido → a função volta a responder 503 e o site mostra o frete de teste.
+  `MELHOR_ENVIO_TOKEN`. Token vencido → o Melhor Envio recusa, a função responde `503 {"erro":"frete_indisponivel"}` e o site mostra "Cotação de frete indisponível" (não o frete de teste, que a `orcamento` recusaria com o token ativo).
 - **Medidas e pesos são provisórios**: todo produto conta como caixa 15×10×16 cm (largura×altura×comprimento; o mínimo dos Correios é 11×2×16), 0,3 kg, seguro R$ 100,00
   por unidade (os preços agora variam de R$ 29,90 a R$ 189,90: ajuste o `insurance_value` por produto).
   Para trocar, edite o topo de `supabase/functions/_shared/cotacao.ts` (`MEDIDAS_PADRAO` para todos,

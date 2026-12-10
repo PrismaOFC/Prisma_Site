@@ -109,7 +109,7 @@ do site). Só o site publicado ainda não a chama.
 |---|---|
 | Migrações aplicadas | 0001 `perfis`, 0002 `tentativas_login_pk`, 0003 `correcoes_revisao`, 0004 `excluir_conta`, 0005 `carrinho`, 0006 `carrinho_ordem`, 0007 `produtos` (todas as 7 do repositório; a 0007 foi aplicada em 2026-12-09 e `produtos.sql`, `carrinho.sql`, `seguranca.sql`, `seguranca_2.sql` passaram depois dela) |
 | Edge Function `entrar` | versão 3, ACTIVE, `verify_jwt=false` |
-| Edge Function `frete` | versão 3, ACTIVE, `verify_jwt=false`, republicada com a lógica em `_shared/`; `bash supabase/tests/frete.sh` passou (`falhas: 0`; entrada válida → 503 sem token) |
+| Edge Function `frete` | versão 3 publicada (o código do repo já devolve `503 frete_teste` sem token e `frete_indisponivel` com token vencido: **republicar antes de mergear**), ACTIVE, `verify_jwt=false`, republicada com a lógica em `_shared/`; `bash supabase/tests/frete.sh` passou (`falhas: 0`; entrada válida → 503 sem token) |
 | Edge Function `orcamento` | versão 1, ACTIVE, `verify_jwt=true`; `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login (`TOKEN=...`) ainda **não testado** |
 | Configurações de Auth (Site URL, Redirect URLs, regras de senha, CAPTCHA, SMTP, modelos) | Alteradas pelo painel/API em sessões anteriores. **Não reli a configuração** nesta revisão; os valores esperados estão em `supabase/emails/LEIA-ME.md` |
 
@@ -201,7 +201,7 @@ Quem: **Dono** = faz no painel/contas dele. **Eng.** = engenheiro ou sessão do 
 | 5 | Renovação do token do Melhor Envio | Eng. | Token vence em 30 dias. Implementar refresh OAuth na função (refresh_token dura 45 dias) ou o dono troca o segredo todo mês |
 | 6 | Limite de requisições por IP na função `frete` | Eng. | Hoje só limita o tamanho da entrada; criar contador por IP (tabela + função como em `tentativas_login`) |
 | 7 | ~~Preço, frete e total calculados no servidor~~ **Feito e publicado** | — | Migração 0007 aplicada; `orcamento` v1 e `frete` v3 no ar. Preços são provisórios (dono confirma os reais; mudar preço = nova migração + `js/catalogo.js` no mesmo commit). Limite conhecido: o resumo do pagamento ainda vem do `sessionStorage` (ver regra de segurança abaixo) |
-| 8 | Pedidos gravados no banco + "meus pedidos" | Eng. | Migração `0008_pedidos` com RLS e funções no mesmo padrão do carrinho; o pedido deve ser gravado com os valores do orçamento do servidor (`_shared/orcamento.ts`), nunca com os do navegador. `pagamento.html` deve passar a ler o pedido **do banco**, não mais de `sessionStorage` |
+| 8 | Pedidos gravados no banco + "meus pedidos" | Eng. | Migração `0009_pedidos` com RLS e funções no mesmo padrão do carrinho; o pedido deve ser gravado com os valores do orçamento do servidor (`_shared/orcamento.ts`), nunca com os do navegador. `pagamento.html` deve passar a ler o pedido **do banco**, não mais de `sessionStorage` |
 | 9 | Pagamento real com confirmação por webhook | Dono (escolhe e abre conta) + Eng. | Escolher Mercado Pago, Asaas, PagBank ou Stripe; Eng. cria função de webhook com assinatura verificada e processamento idempotente. Tela de "obrigado" não prova pagamento. A cobrança é criada **no servidor** com o valor gravado no pedido |
 
 **Regra de segurança (antes de cobrar de verdade):** hoje o preço mostrado no navegador (catálogo e carrinho) e o pedido guardado em `sessionStorage` podem ser editados pela própria pessoa; isso só muda o que ela vê, porque nada é cobrado. Enquanto os itens 8 e 9 não estiverem prontos, o pagamento deve continuar **fictício**. Com pagamento real: (a) o valor cobrado vem sempre do banco (tabela `produtos` via `orcamento`), nunca de dado enviado pelo navegador; (b) o pedido é gravado no servidor e `pagamento.html` lê dele; (c) o pagamento só é dado como confirmado pelo webhook do provedor.
@@ -264,7 +264,7 @@ são bloqueadores).
 | `js/carrinho-pagina.js` | Página do carrinho: ViaCEP (8 s), função `frete` (10 s), fallback de teste; ao ir para o pagamento chama a função `orcamento` (10 s) e grava o pedido de teste com os valores do servidor | `sessionStorage` `prisma-frete`, `prisma-pedido-<cód>` |
 | `js/pagamento.js` | Lê e valida o pedido de teste (versão 2, centavos) e mostra o resumo | `prisma-pedido-<cód>` |
 | `js/categoria.js`, `js/produto.js` | Montam as páginas a partir do catálogo | `PRISMA_CATALOGO`, `PRISMA_CARRINHO` |
-| `js/login.js` | Abas, cadastro, entrar (função `entrar`), recuperação | RPC `disponibilidade`; `PRISMA_SENHA`, `PRISMA_CAPTCHA` |
+| `js/login.js` | Abas, cadastro, entrar (função `entrar`), recuperação | RPC `disponibilidade(p_usuario)` (só usuário; e-mail repetido vem do `signUp`, migração `0008`, evita enumerar e-mails); `PRISMA_SENHA`, `PRISMA_CAPTCHA` |
 | `js/senha.js` | Regras de senha forte e checklist | `window.PRISMA_SENHA` |
 | `js/captcha.js` | Widgets do Turnstile | `window.PRISMA_CAPTCHA` |
 | `js/confirmado.js`, `js/redefinir.js` | Páginas dos links de e-mail | — |
@@ -341,6 +341,7 @@ são bloqueadores).
 | `supabase/migrations/0007_produtos.sql` | Tabela `produtos` (preço em centavos, `ativo`; RLS sem políticas) com os 16 produtos e função `carrinho_orcar()` |
 | `supabase/functions/entrar/index.ts` | Login por usuário ou e-mail, limite de tentativas, repassa o CAPTCHA |
 | `supabase/functions/frete/index.ts` | Cotação para o carrinho (HTTP; usa `_shared/`) |
+| `supabase/config.toml` | `verify_jwt` de cada função (entrar/frete `false`, orcamento `true`); o CLI lê, o painel/MCP precisa ser conferido à mão |
 | `supabase/functions/orcamento/index.ts` | Orçamento no servidor (`verify_jwt=true`): lê o carrinho com `carrinho_orcar`, recota o frete, devolve itens/subtotal/frete/total em centavos |
 | `supabase/functions/_shared/cotacao.ts` | Lógica pura do frete: validação, medidas (`MEDIDAS_PADRAO` 15×10×16 cm, 0,3 kg, seguro R$ 100), `MEDIDAS_POR_ID`, `ORIGEM_CEP`, leitura da resposta |
 | `supabase/functions/_shared/orcamento.ts` | Lógica pura do orçamento: `validarOrcamento`, `conferirCarrinho`, `orcar` (centavos; 409s) |

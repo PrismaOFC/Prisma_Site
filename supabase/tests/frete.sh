@@ -36,6 +36,6 @@ VALIDO='{"cep":"01018-020","itens":'"$OK_ITENS"'}'
 if [[ "${COM_TOKEN:-0}" == "1" ]]; then
   s=$(chama "$VALIDO"); [[ "$s" == "200" || "$s" == "502" ]] && echo "ok   válido com token → $s ($(cat "$RESP"))" || { echo "FALHOU válido com token ($s: $(cat "$RESP"))"; falhas=$((falhas+1)); }
 else
-  espera "válido sem token → 503"    "$VALIDO" 503 'frete_indisponivel'
+  espera "válido sem token → 503"    "$VALIDO" 503 'frete_teste'
 fi
 echo "falhas: $falhas"; exit $falhas

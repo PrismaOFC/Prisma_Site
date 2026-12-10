@@ -68,7 +68,10 @@
   async function lerServidor() {
     const { data, error } = await window.sb.rpc('carrinho_listar');
     if (error) throw error;
-    return normalizar((data || []).map(r => ({ id: r && r.produto, quantidade: r && r.quantidade })));
+    const linhas = (data || []).map(r => ({ id: r && r.produto, quantidade: r && r.quantidade }));
+    // Produto que saiu do catálogo travaria o pagamento (o servidor o vê, o site não): some da conta.
+    await Promise.all(linhas.filter(i => typeof i.id === 'string' && !existe(i.id)).map(i => definirNoServidor(i.id, 0)));
+    return normalizar(linhas);
   }
   function avisarErroServidor(error) {
     avisar(error && error.code === '54000' ? MSG_LIMITE_PRODUTOS : MSG_FALHA, 'erro');
@@ -313,10 +316,12 @@
   })();
   somaInicial.then(atualizarIcone);
   if (window.sb) {
-    window.sb.auth.onAuthStateChange(evento => {
+    let usuario = null;   // o supabase-js repete SIGNED_IN ao voltar para a aba: só o primeiro de cada login conta
+    window.sb.auth.onAuthStateChange((evento, sessao) => {
       // setTimeout: não chamar o Supabase de dentro do aviso de login (pode travar o supabase-js)
-      if (evento === 'SIGNED_IN') setTimeout(aoEntrar);
-      if (evento === 'SIGNED_OUT') setTimeout(aoSair);
+      if (evento === 'INITIAL_SESSION' && sessao) usuario = sessao.user.id;   // já logado ao abrir: a soma inicial já cuidou
+      if (evento === 'SIGNED_IN' && !(sessao && sessao.user.id === usuario)) { usuario = sessao && sessao.user.id; setTimeout(aoEntrar); }
+      if (evento === 'SIGNED_OUT') { usuario = null; setTimeout(aoSair); }
     });
   }
 })();

@@ -135,13 +135,9 @@
     const email = $('cad-email').value.trim().toLowerCase();
     const senha = $('cad-senha').value;
 
-    const { data: d, error: e1 } = await sb.rpc('disponibilidade', { p_usuario: usuario, p_email: email });
+    const { data: d, error: e1 } = await sb.rpc('disponibilidade', { p_usuario: usuario });
     if (e1) throw e1;
-    const livre = d && d[0];
-    let ocupado = false;
-    if (livre && !livre.usuario_livre) { toast('Esse nome de usuário já está em uso.', 'erro'); erro($('cad-usuario'), 'Escolha outro nome de usuário.'); ocupado = true; }
-    if (livre && !livre.email_livre) { toast('Já existe uma conta com esse e-mail.', 'erro'); erro($('cad-email'), 'Use outro e-mail ou entre na sua conta.'); ocupado = true; }
-    if (ocupado) return;
+    if (d && d[0] && !d[0].usuario_livre) { toast('Esse nome de usuário já está em uso.', 'erro'); erro($('cad-usuario'), 'Escolha outro nome de usuário.'); return; }
 
     const { data, error } = await sb.auth.signUp({
       email, password: senha,

@@ -23,6 +23,7 @@
   const MAX_QTD = 10;
   const OPCAO_TESTE = Object.freeze({ id: 'teste', nome: 'Frete de teste', empresa: '', preco: 50, prazoMin: 7, prazoMax: 7, teste: true });
   const RE_NUMERO = /^[A-Za-z0-9\-\/ ]{1,10}$/;
+  const MSG_FRETE_FORA = 'Cotação de frete indisponível no momento. Tente de novo em instantes.';
   const URL_FRETE = `${window.PRISMA_SUPABASE.url}/functions/v1/frete`;
   const URL_ORCAMENTO = `${window.PRISMA_SUPABASE.url}/functions/v1/orcamento`;
   const MSG_ORCAMENTO = 'Não foi possível calcular o total agora. Tente de novo.';
@@ -377,17 +378,18 @@
     try {
       r = await buscar(URL_FRETE, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave },
         body: JSON.stringify({ cep, itens: lista.map(i => ({ id: i.id, quantidade: i.quantidade })) }) }, 10000);
-    } catch { return { tipo: 'teste' }; }
+    } catch { return { tipo: 'erro', mensagem: MSG_FRETE_FORA }; }
     let d = null;
     try { d = await r.json(); } catch { /* corpo ilegível */ }
     const msg = d && typeof d.mensagem === 'string' && d.mensagem ? d.mensagem.slice(0, 200) : '';
     if (r.status === 400) return { tipo: 'erro', mensagem: msg || 'Confira o CEP e tente de novo.' };
     if (r.status === 502 && d && d.erro === 'sem_opcoes') return { tipo: 'erro', mensagem: msg || 'Não encontramos opção de entrega para este CEP.' };
-    if (!r.ok || !d || !Array.isArray(d.opcoes)) return { tipo: 'teste' };   // 503 / 502 / resposta inesperada
+    if (r.status === 503 && d && d.erro === 'frete_teste') return { tipo: 'teste' };   // só sem token do Melhor Envio
+    if (!r.ok || !d || !Array.isArray(d.opcoes)) return { tipo: 'erro', mensagem: MSG_FRETE_FORA };   // 503 / 502 / resposta inesperada
     const validas = d.opcoes.map(o => o && typeof o === 'object' && (typeof o.id === 'string' || typeof o.id === 'number') ? { id: String(o.id), nome: o.nome, empresa: typeof o.empresa === 'string' ? o.empresa : '', preco: o.preco,
       prazoMin: Number.isInteger(o.prazoMin) && Number.isInteger(o.prazoMax) ? o.prazoMin : null, prazoMax: Number.isInteger(o.prazoMin) && Number.isInteger(o.prazoMax) ? o.prazoMax : null, teste: false } : null)
       .filter(o => opcaoValida(o)).sort((a, b) => a.preco - b.preco).slice(0, 5);
-    return validas.length ? { tipo: 'real', opcoes: validas } : { tipo: 'teste' };
+    return validas.length ? { tipo: 'real', opcoes: validas } : { tipo: 'erro', mensagem: MSG_FRETE_FORA };
   }
 
   $('form-endereco').addEventListener('submit', async e => {

@@ -90,8 +90,8 @@ const confere = (c, m) => { if (!c) throw new Error(m); };
     await p.locator('#dialogo-excluir .excluir-confirmar').click();
     await p.locator('.toast', { hasText: 'Sua conta foi excluída' }).waitFor();
     await p.locator('.conta-entrar').waitFor({ state: 'visible' });
-    const r = await p.evaluate(async () => (await window.sb.rpc('disponibilidade', { p_usuario: 'teste_bloq', p_email: 'teste_bloq@prisma.test' })).data[0]);
-    confere(r.usuario_livre && r.email_livre, 'não liberou: ' + JSON.stringify(r));
+    const r = await p.evaluate(async () => (await window.sb.rpc('disponibilidade', { p_usuario: 'teste_bloq' })).data[0]);
+    confere(r.usuario_livre, 'não liberou: ' + JSON.stringify(r));
     // a conta excluída não entra mais
     await p.goto(`${BASE}/login.html`);
     await p.fill('#ent-id', 'teste_bloq@prisma.test'); await p.fill('#ent-senha', 'Senha!123');

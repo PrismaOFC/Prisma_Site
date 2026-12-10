@@ -128,6 +128,7 @@
     d.querySelector('.excluir-cancelar').focus();
   }
 
+  let usuarioMostrado = null;   // id de quem está no cabeçalho; o supabase-js repete SIGNED_IN ao voltar para a aba
   async function atualizar() {
     try {
       const { data } = await window.sb.auth.getSession();
@@ -135,6 +136,7 @@
       const { data: perfis, error } = await window.sb.rpc('meu_perfil');
       if (error || !perfis || !perfis.length) return mostrarEntrar();
       mostrarConta(perfis[0]);
+      usuarioMostrado = data.session.user.id;
     } catch {
       mostrarEntrar();
     }
@@ -142,8 +144,8 @@
 
   mostrarEntrar();
   atualizar();
-  window.sb.auth.onAuthStateChange(evento => {
-    if (evento === 'SIGNED_OUT') mostrarEntrar();
-    if (evento === 'SIGNED_IN') atualizar();
+  window.sb.auth.onAuthStateChange((evento, sessao) => {
+    if (evento === 'SIGNED_OUT') { usuarioMostrado = null; mostrarEntrar(); }
+    if (evento === 'SIGNED_IN' && !(sessao && sessao.user.id === usuarioMostrado)) atualizar();
   });
 })();

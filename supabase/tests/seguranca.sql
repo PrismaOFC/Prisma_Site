@@ -51,16 +51,16 @@ begin
   end;
 
   -- disponibilidade ignora maiúsculas
-  select * into r from public.disponibilidade('ANA.Silva','ANA@Teste.com');
-  if r.usuario_livre or r.email_livre then raise exception 'FALHOU: disponibilidade'; end if;
-  select * into r from public.disponibilidade('livre_123','livre@teste.com');
-  if not (r.usuario_livre and r.email_livre) then raise exception 'FALHOU: disponibilidade livre'; end if;
+  select * into r from public.disponibilidade('ANA.Silva');
+  if r.usuario_livre then raise exception 'FALHOU: disponibilidade'; end if;
+  select * into r from public.disponibilidade('livre_123');
+  if not r.usuario_livre then raise exception 'FALHOU: disponibilidade livre'; end if;
 
   -- SQL injection: nada vaza, nada muda, sem erro de sintaxe
   select count(*) into total_antes from public.perfis;
   foreach carga in array cargas loop
-    select * into r from public.disponibilidade(carga, carga);
-    if not (r.usuario_livre and r.email_livre) then raise exception 'FALHOU: injection disponibilidade %', carga; end if;
+    select * into r from public.disponibilidade(carga);
+    if not r.usuario_livre then raise exception 'FALHOU: injection disponibilidade %', carga; end if;
     if private.email_do_usuario(carga) is not null then raise exception 'FALHOU: injection email_do_usuario %', carga; end if;
     perform private.registrar_falha(carga);
     perform private.bloqueado(carga);

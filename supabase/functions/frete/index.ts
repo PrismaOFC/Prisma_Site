@@ -8,13 +8,13 @@ import { cors, lerJson, respondeJson } from "../_shared/http.ts";
 import { cotarMelhorEnvio } from "../_shared/melhor-envio.ts";
 
 const MSG_INDISPONIVEL = "Cotação de frete indisponível no momento. Tente de novo em instantes.";
+const MSG_TESTE = "Cotação real ainda não configurada: valor de teste.";
 const MSG_SEM_OPCOES = "Não encontramos opção de entrega para esse CEP.";
 const MSG_FALHOU = "Não foi possível calcular o frete para esse CEP agora.";
 
 Deno.serve(async (req) => {
   const h = cors(req.headers.get("Origin"));
   const responde = (status: number, corpo: unknown) => respondeJson(h, status, corpo);
-  const indisponivel = () => responde(503, { erro: "frete_indisponivel", mensagem: MSG_INDISPONIVEL });
 
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   const lido = await lerJson(req, h);
@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
   if (!v.ok) return responde(400, { erro: v.erro });
 
   const c = await cotarMelhorEnvio(v.cep, v.itens, "frete");
-  if (c.tipo === "sem_token") return indisponivel();   // dono ainda não configurou: não chama ninguém
+  if (c.tipo === "sem_token") return responde(503, { erro: "frete_teste", mensagem: MSG_TESTE });   // dono ainda não configurou: o site usa o frete de teste
   if (c.tipo === "falha") return responde(c.status, { erro: c.erro, mensagem: c.status === 503 ? MSG_INDISPONIVEL : MSG_FALHOU });
   if (c.opcoes.length === 0) return responde(502, { erro: "sem_opcoes", mensagem: MSG_SEM_OPCOES });
   return responde(200, { opcoes: c.opcoes });
