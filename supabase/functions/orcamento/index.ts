@@ -2,13 +2,13 @@
 // Entrada: POST {cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}], seguro?: boolean} com o token da pessoa
 // (Authorization: Bearer <access_token>). O carrinho e os preços vêm do banco
 // (public.carrinho_orcar(), chamada com o token da pessoa: só lê o carrinho dela);
-// o frete é cotado de novo no Melhor Envio (sem token: só o frete de teste); com seguro, o valor
-// declarado é o dos preços de carrinho_orcar.
-// Saída 200: {itens, subtotal_centavos, frete:{..., preco_centavos, frete_alterado}, seguro, total_centavos, calculado_em}.
+// o frete é cotado de novo no Melhor Envio (sem token: só o frete de teste); com seguro, a loja cobra
+// 30% do frete recotado (seguroDoFrete em ../_shared/orcamento.ts).
+// Saída 200: {itens, subtotal_centavos, frete:{..., preco_centavos, frete_alterado}, seguro_centavos, total_centavos, calculado_em}.
 // 409: itens_mudaram | produto_indisponivel | frete_mudou. 401: sem login. 503: banco ou frete indisponível.
 // Tudo em centavos inteiros. Lógica pura e testada: ../_shared/orcamento.ts (tests/frete.test.mjs).
 import { cors, lerJson, respondeJson } from "../_shared/http.ts";
-import { validarOrcamento, conferirCarrinho, orcar, precosDasLinhas, type LinhaCarrinho } from "../_shared/orcamento.ts";
+import { validarOrcamento, conferirCarrinho, orcar, type LinhaCarrinho } from "../_shared/orcamento.ts";
 import { cotarMelhorEnvio } from "../_shared/melhor-envio.ts";
 
 const TEMPO_BANCO = 5_000;   // ms
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
   const recusa = conferirCarrinho(v, linhas);
   if (recusa) return responde(recusa.status, recusa.corpo);
 
-  const c = await cotarMelhorEnvio(v.cep, v.itens, precosDasLinhas(linhas), v.seguro, "orcamento");
+  const c = await cotarMelhorEnvio(v.cep, v.itens, "orcamento");
   if (c.tipo === "falha") return responde(503, { erro: "frete_indisponivel", mensagem: MSG_INDISPONIVEL });
   const r = orcar(v, linhas, c.tipo === "sem_token" ? null : c.opcoes);
   return responde(r.status, r.corpo);

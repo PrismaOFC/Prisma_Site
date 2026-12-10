@@ -8,7 +8,7 @@
 // Mínimo dos Correios: 11 (largura) × 2 (altura) × 16 (comprimento) cm.
 // MEDIDAS_PADRAO vale para todo id; para um produto específico, acrescente em
 // MEDIDAS_POR_ID só o que muda, ex.: "caneca-prisma": { weight: 0.5 }
-// O seguro (insurance_value) não fica aqui: é opcional e sai do preço do produto no banco (montarPedido).
+// Sem valor declarado (insurance_value 0): o seguro opcional é cobrado pela loja (30% do frete, _shared/orcamento.ts).
 export const MEDIDAS_PADRAO = Object.freeze({ width: 15, height: 10, length: 16, weight: 0.3 });
 export const MEDIDAS_POR_ID: Record<string, Partial<Medidas>> = {};
 // ====================================================================================
@@ -22,10 +22,7 @@ const ID_VALIDO = /^[a-z0-9-]{1,60}$/;
 export type Medidas = { width: number; height: number; length: number; weight: number };
 export type Item = { id: string; quantidade: number };
 export type Opcao = { id: string; nome: string; empresa: string; preco: number; prazoMin: number | null; prazoMax: number | null };
-export type Validacao = { ok: true; cep: string; itens: Item[]; seguro: boolean } | { ok: false; erro: string };
-// Preço unitário em centavos (do banco) por id de produto
-export type Precos = Record<string, number>;
-export const MAX_PRECO_CENTAVOS = 10_000_000;
+export type Validacao = { ok: true; cep: string; itens: Item[] } | { ok: false; erro: string };
 
 export const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -37,8 +34,6 @@ export function validarEntrada(corpo: unknown): Validacao {
   if (!Array.isArray(itens) || itens.length < 1 || itens.length > MAX_ITENS) {
     return { ok: false, erro: "Lista de produtos inválida." };
   }
-  const seguro = corpo.seguro === undefined ? false : corpo.seguro;   // só o pedido de seguro vem do navegador; o valor segurado sai do banco
-  if (typeof seguro !== "boolean") return { ok: false, erro: "Opção de seguro inválida." };
   const limpos: Item[] = [];
   for (const it of itens) {
     if (!ehObjeto(it) || typeof it.id !== "string" || !ID_VALIDO.test(it.id)) {
@@ -50,39 +45,20 @@ export function validarEntrada(corpo: unknown): Validacao {
     }
     limpos.push({ id: it.id, quantidade: q });
   }
-  return { ok: true, cep, itens: limpos, seguro };
+  return { ok: true, cep, itens: limpos };
 }
 
-// Com seguro, insurance_value = preço unitário do produto em reais (o Melhor Envio multiplica pela quantidade,
-// então o valor declarado é a soma dos produtos); sem seguro, 0. Preço ausente com seguro é erro de quem chamou.
-export function montarPedido(cep: string, itens: Item[], precos: Precos, seguro: boolean,
-  porId: Record<string, Partial<Medidas>> = MEDIDAS_POR_ID) {
+export function montarPedido(cep: string, itens: Item[], porId: Record<string, Partial<Medidas>> = MEDIDAS_POR_ID) {
   return {
     from: { postal_code: ORIGEM_CEP },
     to: { postal_code: cep },
     products: itens.map((it) => {
       const m = { ...MEDIDAS_PADRAO, ...(Object.hasOwn(porId, it.id) ? porId[it.id] : {}) };
-      const preco = Object.hasOwn(precos, it.id) ? precos[it.id] : NaN;
-      if (seguro && !precoOk(preco)) throw new Error("montarPedido: preço ausente para o seguro");
       return { id: it.id, width: Math.ceil(m.width), height: Math.ceil(m.height), length: Math.ceil(m.length), weight: m.weight,
-        insurance_value: seguro ? preco / 100 : 0, quantity: it.quantidade };
+        insurance_value: 0, quantity: it.quantidade };
     }),
     options: { receipt: false, own_hand: false },
   };
-}
-
-const precoOk = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_PRECO_CENTAVOS;
-
-// Linhas de /rest/v1/produtos?select=id,preco_centavos → preços por id. null se faltar algum id pedido
-// ou vier algo fora do formato (quem chama responde 503: nunca usa valor do navegador).
-export function precosPorId(linhas: unknown, ids: string[]): Precos | null {
-  if (!Array.isArray(linhas)) return null;
-  const precos: Precos = {};
-  for (const l of linhas) {
-    if (!ehObjeto(l) || typeof l.id !== "string" || !precoOk(l.preco_centavos)) return null;
-    precos[l.id] = l.preco_centavos;
-  }
-  return ids.every((id) => Object.hasOwn(precos, id)) ? precos : null;
 }
 
 // Número a partir de número ou string ("37.79"); qualquer outra coisa → NaN

@@ -69,7 +69,7 @@ Legenda: **Pronto** = funciona e foi testado de ponta a ponta ou no serviço rea
 | Carrinho por usuário (visitante no navegador, logado na conta; soma ao entrar) | Pronto | Limites: 10 un. por produto, 50 produtos diferentes |
 | Endereço pelo CEP (ViaCEP), número / "Sem número", complemento, observações | Só simulação nos testes automáticos | O ViaCEP real foi consultado na pesquisa; no site publicado **não verificado** (branch sem merge) |
 | Frete (Edge Function `frete`) | No ar, **sem token do Melhor Envio** | Responde 503 e o site mostra **"Frete de teste" R$ 50,00** com o aviso "Cotação real indisponível no momento — valor de teste". **Nada foi testado contra a API real do Melhor Envio** |
-| Seguro opcional do envio (caixa no carrinho, desmarcada por padrão) | Código pronto no repositório, **não publicado** | O site manda só `seguro: true|false`; o valor declarado sai de `public.produtos` (função `frete`, service role) ou de `carrinho_orcar` (função `orcamento`). Testado só com simulação (`tests/ui.test.js`, `tests/frete.test.mjs`). **Não verificado** contra o Melhor Envio real (inclusive se ele aceita `insurance_value` 0) nem nas funções publicadas: republicar `frete` **e** `orcamento` |
+| Seguro opcional do envio (caixa no carrinho, desmarcada por padrão) | Regra nova (30% do frete) pronta no repositório, **não publicada** | Seguro = **30% do frete escolhido**, cobrado pela loja (não é valor declarado ao Melhor Envio; a cotação vai sempre com `insurance_value` 0). O site manda só `seguro: true|false` à função `orcamento`, que calcula `seguro_centavos` e soma no total; o carrinho mostra a mesma conta (linha "Seguro (30% do frete)"). Testado só com simulação (`tests/ui.test.js`, `tests/frete.test.mjs`). As versões publicadas ainda são da regra antiga (valor declarado = preço dos produtos): republicar `frete` **e** `orcamento` |
 | Prazo de entrega | Só exemplo | "7 dias úteis (exemplo)" no frete de teste e em Trocas e entregas (não aparece no rodapé); com cotação real usa o prazo devolvido |
 | Pagamento | Fictício | `pagamento.html` mostra resumo (valores do orçamento do servidor, em centavos), entrega e um link de teste. Nenhum valor é cobrado |
 | Páginas legais (`privacidade.html`, `trocas-e-entregas.html`) e "Dados da loja" no rodapé | Pronto como **modelo** | CNPJ (`XX.XXX.XXX/XXX1-XX`) e razão social são **placeholders**; textos precisam de revisão jurídica |
@@ -110,8 +110,8 @@ do site). Só o site publicado ainda não a chama.
 |---|---|
 | Migrações aplicadas | 0001 `perfis`, 0002 `tentativas_login_pk`, 0003 `correcoes_revisao`, 0004 `excluir_conta`, 0005 `carrinho`, 0006 `carrinho_ordem`, 0007 `produtos`, 0008 `disponibilidade_sem_email` |
 | Edge Function `entrar` | versão 3, ACTIVE, `verify_jwt=false` |
-| Edge Function `frete` | versão 7, ACTIVE, `verify_jwt=false`; token pessoal do Melhor Envio configurado (vale até 10/12/2027: trocar o segredo `MELHOR_ENVIO_TOKEN` antes); cotação real e seguro opcional testados contra a API (`COM_TOKEN=1 bash supabase/tests/frete.sh` → `falhas: 0`) |
-| Edge Function `orcamento` | versão 5, ACTIVE, `verify_jwt=true`; `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login ainda **não testado**: o captcha do Supabase barra o login de teste (testar entrando pelo site com uma conta real) |
+| Edge Function `frete` | versão 7, ACTIVE, `verify_jwt=false`; token pessoal do Melhor Envio configurado (vale até 10/12/2027: trocar o segredo `MELHOR_ENVIO_TOKEN` antes); cotação real e seguro opcional testados contra a API (`COM_TOKEN=1 bash supabase/tests/frete.sh` → `falhas: 0`). Atenção: a versão publicada é a da regra **antiga** do seguro (valor declarado com os preços do banco); o código do repo agora cota sempre sem valor declarado e ignora `seguro` — republicar |
+| Edge Function `orcamento` | versão 5, ACTIVE, `verify_jwt=true` (publicada com a regra antiga do seguro; o repo agora devolve `seguro_centavos` = 30% do frete: republicar); `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login ainda **não testado**: o captcha do Supabase barra o login de teste (testar entrando pelo site com uma conta real) |
 | Configurações de Auth (Site URL, Redirect URLs, regras de senha, CAPTCHA, SMTP, modelos) | Alteradas pelo painel/API em sessões anteriores. **Não reli a configuração** nesta revisão; os valores esperados estão em `supabase/emails/LEIA-ME.md` |
 
 ### 2.4 O que vive só nos painéis (nunca no repositório)
@@ -197,7 +197,7 @@ Quem: **Dono** = faz no painel/contas dele. **Eng.** = engenheiro ou sessão do 
 |---|---|---|---|
 | 1 | Merge deste branch e teste no site publicado | Dono (aprova) + Eng. (abre o PR) | Eng. abre o PR de `claude/brave-rubin-rnkb08` para `main`; após o merge, o dono faz o checklist da seção 6.2 |
 | 2 | Configurar o Melhor Envio | Dono | Seguir `supabase/functions/frete/LEIA-ME.md`. Resumo: criar app OAuth (escopo `shipping-calculate`), gerar o token, criar os segredos `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTATO` (o e-mail técnico do User-Agent é **escolha do dono**, só no segredo), opcional `MELHOR_ENVIO_SANDBOX=1` para testar. Depois: `COM_TOKEN=1 bash supabase/tests/frete.sh` |
-| 3 | Medidas e peso reais por produto | Dono (mede) + Eng. (grava) | Medir caixa e peso de cada peça; Eng. preenche `MEDIDAS_POR_ID` em `supabase/functions/_shared/cotacao.ts` (o seguro, opcional, já usa o preço de cada produto em `public.produtos`) e publica **as duas** funções (`frete` e `orcamento`) |
+| 3 | Medidas e peso reais por produto | Dono (mede) + Eng. (grava) | Medir caixa e peso de cada peça; Eng. preenche `MEDIDAS_POR_ID` em `supabase/functions/_shared/cotacao.ts` e publica **as duas** funções (`frete` e `orcamento`) |
 | 4 | CEP de origem e prazo reais | Dono + Eng. | Confirmar CEP de saída (`ORIGEM_CEP` em `_shared/cotacao.ts`, endereço em `js/loja.js`); trocar o "7 dias úteis (exemplo)" pelo prazo de produção + envio |
 | 5 | Renovação do token do Melhor Envio | Eng. | Token vence em 30 dias. Implementar refresh OAuth na função (refresh_token dura 45 dias) ou o dono troca o segredo todo mês |
 | 6 | Limite de requisições por IP na função `frete` | Eng. | Hoje só limita o tamanho da entrada; criar contador por IP (tabela + função como em `tentativas_login`) |
@@ -288,12 +288,12 @@ são bloqueadores).
 - **`localStorage`**: `prisma-carrinho` (carrinho do visitante), `prisma-aviso-cookies` (`"1"` =
   aviso visto), `sb-tulvfysmknfffsivxhty-auth-token` (sessão do Supabase, criada pela biblioteca).
 - **`sessionStorage`**: `prisma-frete` (CEP, endereço, número, sem número, complemento,
-  observações, `seguro` (boolean), opção escolhida, valor, `assinatura` dos itens + seguro (termina em `|seguro`
-  quando marcado) — `null` no frete de teste; mudar o seguro invalida a cotação real e só atualiza o frete de teste);
+  observações, `seguro` (boolean: caixa marcada), opção escolhida, valor, `assinatura` dos itens — `null` no frete de teste;
+  marcar/desmarcar o seguro não invalida a cotação, só atualiza o resumo);
   `prisma-pedido-<código>` (foto do pedido lida por `pagamento.html`: `versao: 2`, valores em **centavos
   inteiros** vindos da função `orcamento` — `itens[].preco_centavos`, `subtotal_centavos`, `frete_centavos`,
-  `total_centavos`, `opcao.preco_centavos`, `calculado_em`, e `seguro` boolean devolvido pela função — `pagamento.html` mostra
-  "Seguro: incluído" quando `true`; pedidos antigos sem `versao: 2` aparecem como
+  `total_centavos`, `opcao.preco_centavos`, `calculado_em`, e `seguro_centavos` (inteiro ≥ 0) devolvido pela função; `total_centavos` = subtotal + frete + seguro;
+  `pagamento.html` mostra a linha "Seguro" com o valor só quando `seguro_centavos` > 0; pedidos antigos sem `versao: 2` aparecem como
   "não encontrado"). Ambos limpos ao sair da conta.
 - **Trava entre abas**: `navigator.locks` com o nome `prisma-carrinho-somar`.
 - **RPCs públicas**: `meu_perfil`, `disponibilidade`, `excluir_minha_conta`, `carrinho_listar`,
@@ -301,14 +301,14 @@ são bloqueadores).
   `orcamento` com o token da pessoa). As `srv_*` só para `service_role` (usadas pela função
   `entrar`).
 - **Funções HTTP**: `POST /functions/v1/entrar` e `POST /functions/v1/frete`
-  (`{cep, itens:[{id, quantidade}], seguro?: boolean}` → `{opcoes:[{id,nome,empresa,preco,prazoMin,prazoMax}]}`;
-  `seguro` de outro tipo → 400; com `seguro: true` o valor declarado (`insurance_value`) é o preço unitário de `public.produtos`
-  em reais, lido com a service role — produto fora da tabela ou falha de leitura → `503 {erro:"frete_indisponivel"}`; sem seguro `insurance_value` 0;
+  (`{cep, itens:[{id, quantidade}]}` → `{opcoes:[{id,nome,empresa,preco,prazoMin,prazoMax}]}`; cotação sempre sem valor
+  declarado (`insurance_value` 0); campos extras, inclusive `seguro`, são ignorados;
   sem token → `503 {erro:"frete_teste"}`; sem opção → `502 {erro:"sem_opcoes"}`) e
   `POST /functions/v1/orcamento` (exige `Authorization: Bearer <access_token>` + `apikey`;
   `{cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}], seguro?: boolean}` → `200 {itens:[{id,nome,preco_centavos,quantidade,total_centavos}],
-  subtotal_centavos, frete:{id,nome,empresa,prazoMin,prazoMax,teste,preco_centavos,frete_alterado}, seguro, total_centavos, calculado_em}`
-  (com seguro recota usando os preços de `carrinho_orcar` como valor declarado);
+  subtotal_centavos, frete:{id,nome,empresa,prazoMin,prazoMax,teste,preco_centavos,frete_alterado}, seguro_centavos, total_centavos, calculado_em}`
+  (`seguro` ausente = false, outro tipo → 400; `seguro_centavos` = `Math.round(frete × 30 / 100)` sobre o frete **recotado**, 0 sem seguro;
+  total = subtotal + frete + seguro);
   `409 {erro:"itens_mudaram"|"produto_indisponivel"|"frete_mudou"}`; `401` sem login; `503` banco/frete indisponível;
   sem token do Melhor Envio só aceita a opção `teste` (5000 centavos); com token recota e nunca aceita `teste`).
   No site: 409 itens_mudaram recarrega a lista e avisa; frete_mudou invalida o frete; produto_indisponivel
@@ -349,9 +349,8 @@ são bloqueadores).
 | `supabase/functions/frete/index.ts` | Cotação para o carrinho (HTTP; usa `_shared/`) |
 | `supabase/config.toml` | `verify_jwt` de cada função (entrar/frete `false`, orcamento `true`); o CLI lê, o painel/MCP precisa ser conferido à mão |
 | `supabase/functions/orcamento/index.ts` | Orçamento no servidor (`verify_jwt=true`): lê o carrinho com `carrinho_orcar`, recota o frete, devolve itens/subtotal/frete/total em centavos |
-| `supabase/functions/_shared/cotacao.ts` | Lógica pura do frete: validação (inclusive `seguro`), medidas (`MEDIDAS_PADRAO` 15×10×16 cm, 0,3 kg), `MEDIDAS_POR_ID`, `ORIGEM_CEP`, `montarPedido` (seguro = preço do banco ou 0), `precosPorId`, leitura da resposta |
-| `supabase/functions/_shared/produtos.ts` | `lerPrecos`: preços de `public.produtos` com a service role (5 s), usado pela função `frete` quando há seguro |
-| `supabase/functions/_shared/orcamento.ts` | Lógica pura do orçamento: `validarOrcamento`, `conferirCarrinho`, `orcar` (centavos; 409s) |
+| `supabase/functions/_shared/cotacao.ts` | Lógica pura do frete: validação, medidas (`MEDIDAS_PADRAO` 15×10×16 cm, 0,3 kg), `MEDIDAS_POR_ID`, `ORIGEM_CEP`, `montarPedido` (sem valor declarado), leitura da resposta |
+| `supabase/functions/_shared/orcamento.ts` | Lógica pura do orçamento: `validarOrcamento`, `conferirCarrinho`, `orcar` (centavos; 409s), `seguroDoFrete` (30% do frete) |
 | `supabase/functions/_shared/melhor-envio.ts` | Chamada ao Melhor Envio (token só nos segredos) |
 | `supabase/functions/_shared/http.ts` | CORS (`ORIGENS`), leitura do corpo com limite de 10 KB, JSON obrigatório (415) |
 | `supabase/functions/frete/LEIA-ME.md` | Como ativar o frete real |
@@ -389,9 +388,9 @@ Pré-requisitos: Node 22+, Playwright com Chromium, Python 3 (servidor local), `
 
 | Comando | O que faz | Tempo / resultado esperado |
 |---|---|---|
-| `node tests/ui.test.js` | Sobe um servidor local em `/Prisma_Site/` (porta 8765), simula Supabase, Turnstile, ViaCEP e frete com `page.route`, testa celular, tablet e desktop. Não cria contas | ~4 min; **228 testes** passando |
+| `node tests/ui.test.js` | Sobe um servidor local em `/Prisma_Site/` (porta 8765), simula Supabase, Turnstile, ViaCEP e frete com `page.route`, testa celular, tablet e desktop. Não cria contas | ~4 min; **230 testes** passando |
 | `node tests/ui.test.js frete` | Igual, só os testes cujo nome contém o filtro (`carrinho`, `endereço`, `orçamento`, `sincronia`, `lgpd`, `erro`…) | segundos |
-| `node --experimental-strip-types tests/frete.test.mjs` | Lógica pura da cotação e do orçamento (`_shared/cotacao.ts`, `_shared/orcamento.ts`) | 82/82 ok |
+| `node --experimental-strip-types tests/frete.test.mjs` | Lógica pura da cotação e do orçamento (`_shared/cotacao.ts`, `_shared/orcamento.ts`) | 80/80 ok |
 | `bash supabase/tests/frete.sh` | Chama a função `frete` publicada: validação, 405/413/415, CORS e "sem token → 503" | `falhas: 0`. Com token configurado: `COM_TOKEN=1 bash supabase/tests/frete.sh` |
 | `bash supabase/tests/orcamento.sh` | Chama a função `orcamento` **publicada**: CORS e 401 sem login / token forjado. Com `TOKEN=<access_token de um usuário de teste>`: 400/405/413/415 e 409 `itens_mudaram` | `falhas: 0` (antes de publicar dá 404) |
 | `bash supabase/tests/api.sh` | Ataques diretos à API pública com a chave pública (tudo deve ser negado, inclusive ler/alterar `produtos` e chamar `carrinho_orcar` sem login) | `falhas: 0`. A última checagem ("disponibilidade acha usuário existente") precisa do `teste_ok` de `usuarios_teste.sql`; sem ele falha só essa |
