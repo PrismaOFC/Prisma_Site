@@ -1,7 +1,7 @@
 // Chamada ao Melhor Envio (cotação), usada pelas funções "frete" e "orcamento".
 // O token fica só nos segredos do Supabase (MELHOR_ENVIO_TOKEN); nada dele ou da resposta crua
 // é registrado nem repassado ao site. Como configurar: frete/LEIA-ME.md.
-import { montarPedido, interpretarResposta, falhaDoMelhorEnvio, type Item, type Opcao, type Precos } from "./cotacao.ts";
+import { montarPedido, interpretarResposta, falhaDoMelhorEnvio, type Item, type Opcao } from "./cotacao.ts";
 
 const TEMPO_LIMITE = 10_000;   // ms
 
@@ -10,8 +10,7 @@ export type Cotacao =
   | { tipo: "ok"; opcoes: Opcao[] }                        // pode vir vazia (nenhuma opção para o CEP)
   | { tipo: "falha"; status: number; erro: string };       // 503 frete_indisponivel / 502 frete_falhou
 
-// precos: centavos por id, lidos do banco (só usados com seguro = true).
-export async function cotarMelhorEnvio(cep: string, itens: Item[], precos: Precos, seguro: boolean, quem: string): Promise<Cotacao> {
+export async function cotarMelhorEnvio(cep: string, itens: Item[], quem: string): Promise<Cotacao> {
   const token = Deno.env.get("MELHOR_ENVIO_TOKEN")?.trim();
   if (!token) return { tipo: "sem_token" };
   const contato = Deno.env.get("MELHOR_ENVIO_CONTATO")?.trim().replace(/[\r\n()]/g, "");
@@ -27,7 +26,7 @@ export async function cotarMelhorEnvio(cep: string, itens: Item[], precos: Preco
         "Content-Type": "application/json",
         "User-Agent": `PRISMA Loja (${contato || "contato nao configurado"})`,
       },
-      body: JSON.stringify(montarPedido(cep, itens, precos, seguro)),
+      body: JSON.stringify(montarPedido(cep, itens)),
       signal: AbortSignal.timeout(TEMPO_LIMITE),
     });
   } catch (e) {

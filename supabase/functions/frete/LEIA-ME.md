@@ -32,13 +32,12 @@ Erros do Melhor Envio aparecem em *Edge Functions → frete → Logs* (sem o tok
 - **O token vence**: o access_token do OAuth dura **30 dias** (o refresh_token, 45). A renovação
   automática ainda **não** foi feita: antes de vencer, gere um novo e troque o segredo
   `MELHOR_ENVIO_TOKEN`. Token vencido → o Melhor Envio recusa, a função responde `503 {"erro":"frete_indisponivel"}` e o site mostra "Cotação de frete indisponível" (não o frete de teste, que a `orcamento` recusaria com o token ativo).
-- **Seguro é opcional** (caixa "Adicionar seguro ao envio" no carrinho, desmarcada por padrão). O site manda só
-  `"seguro": true|false` (ausente = `false`; outro tipo → 400). Sem seguro, `insurance_value` = 0. Com seguro, a função lê
-  os preços em `public.produtos` com a service role (`SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, que o Supabase já
-  injeta nas Edge Functions; nenhum segredo novo) e usa como `insurance_value` o preço unitário em reais de cada produto
-  — o valor declarado é a soma dos produtos. Produto que não está na tabela ou falha ao ler o banco → `503 {"erro":"frete_indisponivel"}`
-  (nunca usa um valor vindo do navegador). Na `orcamento` os preços vêm de `carrinho_orcar` (mesmo valor).
-  Com seguro o preço do frete muda: o site exige um novo cálculo quando a caixa muda (no frete de teste o valor não muda).
+- **Seguro é da loja, não do Melhor Envio**: a cotação vai sempre **sem valor declarado** (`insurance_value` 0) e não
+  depende do seguro (a função `frete` recebe só `cep` e `itens`; um `seguro` enviado é ignorado). O seguro opcional
+  (caixa "Adicionar seguro ao envio (30% do valor do frete)" no carrinho, desmarcada por padrão) custa **30% do frete
+  escolhido**, arredondado para o centavo, e é cobrado pela loja: quem calcula é a função `orcamento`
+  (`seguroDoFrete` em `_shared/orcamento.ts`), que recebe só `seguro: true|false` e devolve `seguro_centavos` já somado
+  ao total. Marcar ou desmarcar a caixa não refaz a cotação; o site só mostra a mesma conta no resumo.
 - **Medidas e pesos são provisórios**: todo produto conta como caixa 15×10×16 cm (largura×altura×comprimento; o mínimo dos Correios é 11×2×16), 0,3 kg.
   Para trocar, edite o topo de `supabase/functions/_shared/cotacao.ts` (`MEDIDAS_PADRAO` para todos,
   `MEDIDAS_POR_ID` para um produto específico) e publique de novo as funções `frete` **e** `orcamento`

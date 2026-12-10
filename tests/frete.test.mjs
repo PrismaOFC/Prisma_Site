@@ -2,9 +2,9 @@
 // Rodar: node --experimental-strip-types tests/frete.test.mjs
 import assert from 'node:assert/strict';
 import {
-  ORIGEM_CEP, MEDIDAS_PADRAO, validarEntrada, montarPedido, interpretarResposta, falhaDoMelhorEnvio, precosPorId,
+  ORIGEM_CEP, MEDIDAS_PADRAO, validarEntrada, montarPedido, interpretarResposta, falhaDoMelhorEnvio,
 } from '../supabase/functions/_shared/cotacao.ts';
-import { FRETE_TESTE, validarOrcamento, conferirCarrinho, orcar, precosDasLinhas } from '../supabase/functions/_shared/orcamento.ts';
+import { FRETE_TESTE, validarOrcamento, conferirCarrinho, orcar, seguroDoFrete } from '../supabase/functions/_shared/orcamento.ts';
 
 let falhas = 0, total = 0;
 function teste(nome, fn) {
@@ -31,20 +31,8 @@ const PRECO_ZERO = { id: 3, name: '.Package', price: '0.00', custom_price: '0.00
 // ---------- validarEntrada ----------
 teste('validarEntrada aceita CEP com hífen/espaço e itens válidos', () => {
   const r = validarEntrada({ cep: ' 01018-020 ', itens: [{ id: 'camiseta-preta', quantidade: 2 }] });
-  assert.deepEqual(r, { ok: true, cep: '01018020', itens: [{ id: 'camiseta-preta', quantidade: 2 }], seguro: false });
+  assert.deepEqual(r, { ok: true, cep: '01018020', itens: [{ id: 'camiseta-preta', quantidade: 2 }] });
 });
-teste('validarEntrada: seguro ausente = false; true/false aceitos', () => {
-  const base = { cep: '01018020', itens: [{ id: 'a', quantidade: 1 }] };
-  assert.equal(validarEntrada(base).seguro, false);
-  assert.equal(validarEntrada({ ...base, seguro: true }).seguro, true);
-  assert.equal(validarEntrada({ ...base, seguro: false }).seguro, false);
-});
-for (const seguro of ['true', 1, 0, null, {}, [], 100]) {
-  teste('validarEntrada recusa seguro ' + JSON.stringify(seguro) + ' (400)', () => {
-    const r = validarEntrada({ cep: '01018020', itens: [{ id: 'a', quantidade: 1 }], seguro });
-    assert.equal(r.ok, false); assert.match(r.erro, /seguro/);
-  });
-}
 for (const [nome, corpo] of [
   ['CEP curto', { cep: '0101802', itens: [{ id: 'a', quantidade: 1 }] }],
   ['CEP com letras', { cep: '0101802a', itens: [{ id: 'a', quantidade: 1 }] }],
@@ -84,8 +72,8 @@ teste('validarEntrada recusa corpo que não é objeto', () => {
 });
 
 // ---------- montarPedido ----------
-teste('montarPedido sem seguro: origem fixa, medidas provisórias e insurance_value 0', () => {
-  const p = montarPedido('01018020', [{ id: 'camiseta', quantidade: 2 }, { id: 'bone', quantidade: 1 }], {}, false);
+teste('montarPedido monta o corpo do Melhor Envio com origem fixa e medidas provisórias', () => {
+  const p = montarPedido('01018020', [{ id: 'camiseta', quantidade: 2 }, { id: 'bone', quantidade: 1 }]);
   assert.equal(ORIGEM_CEP, '02859210');
   assert.deepEqual(p, {
     from: { postal_code: '02859210' },
@@ -97,59 +85,34 @@ teste('montarPedido sem seguro: origem fixa, medidas provisórias e insurance_va
     options: { receipt: false, own_hand: false },
   });
 });
-teste('montarPedido sem seguro ignora os preços recebidos', () => {
-  const p = montarPedido('01018020', [{ id: 'a', quantidade: 1 }], { a: 8990 }, false);
-  assert.equal(p.products[0].insurance_value, 0);
-});
-teste('montarPedido com seguro: insurance_value = preço unitário do banco em reais (valor declarado = soma)', () => {
-  const p = montarPedido('01018020', [{ id: 'sup', quantidade: 2 }, { id: 'vaso', quantidade: 1 }], { sup: 8990, vaso: 7990 }, true);
-  assert.deepEqual(p.products.map((x) => [x.id, x.insurance_value, x.quantity]), [['sup', 89.9, 2], ['vaso', 79.9, 1]]);
-  const declarado = p.products.reduce((t, x) => t + Math.round(x.insurance_value * 100) * x.quantity, 0);
-  assert.equal(declarado, 8990 * 2 + 7990);   // R$ 259,70
-  assert.equal(p.products[0].width, 15); assert.equal(p.products[0].weight, 0.3);   // medidas não mudam com o seguro
-});
-teste('montarPedido com seguro e preço ausente/inválido lança (nunca segura com valor inventado)', () => {
-  assert.throws(() => montarPedido('01018020', [{ id: 'a', quantidade: 1 }], {}, true));
-  assert.throws(() => montarPedido('01018020', [{ id: 'a', quantidade: 1 }], { a: 89.9 }, true));
-  assert.throws(() => montarPedido('01018020', [{ id: 'toString', quantidade: 1 }], {}, true));
-});
-teste('montarPedido usa a tabela padrão para qualquer id (sem seguro fixo)', () => {
+teste('montarPedido usa a tabela padrão para qualquer id e nunca declara valor (insurance_value 0)', () => {
   assert.deepEqual(MEDIDAS_PADRAO, { width: 15, height: 10, length: 16, weight: 0.3 });
-  const p = montarPedido('01018020', [{ id: 'qualquer-coisa', quantidade: 1 }], {}, false);
+  const p = montarPedido('01018020', [{ id: 'qualquer-coisa', quantidade: 1 }]);
   assert.equal(p.products[0].insurance_value, 0);
+});
+teste('validarEntrada (frete) ignora seguro enviado: a cotação não depende dele', () => {
+  for (const seguro of [true, 'sim', null]) {
+    assert.deepEqual(validarEntrada({ cep: '01018020', itens: [{ id: 'a', quantidade: 1 }], seguro }),
+      { ok: true, cep: '01018020', itens: [{ id: 'a', quantidade: 1 }] });
+  }
 });
 teste('montarPedido aceita medidas por id (sobrepõe o padrão)', () => {
-  const p = montarPedido('01018020', [{ id: 'caneca', quantidade: 1 }, { id: 'x', quantidade: 1 }], { caneca: 4990, x: 100 }, true,
+  const p = montarPedido('01018020', [{ id: 'caneca', quantidade: 1 }, { id: 'x', quantidade: 1 }],
     { caneca: { weight: 0.5 } });
-  assert.deepEqual(p.products[0], { id: 'caneca', width: 15, height: 10, length: 16, weight: 0.5, insurance_value: 49.9, quantity: 1 });
+  assert.deepEqual(p.products[0], { id: 'caneca', width: 15, height: 10, length: 16, weight: 0.5, insurance_value: 0, quantity: 1 });
   assert.equal(p.products[1].weight, 0.3);
 });
 teste('montarPedido arredonda as dimensões para cm inteiros acima (inclusive sobreposições)', () => {
-  const p = montarPedido('01018020', [{ id: 'quadro', quantidade: 1 }], {}, false,
+  const p = montarPedido('01018020', [{ id: 'quadro', quantidade: 1 }],
     { quadro: { width: 12.3, height: 2.01, length: 16.5, weight: 0.25 } });
   assert.deepEqual(p.products[0], { id: 'quadro', width: 13, height: 3, length: 17, weight: 0.25, insurance_value: 0, quantity: 1 });
-});
-
-// ---------- precosPorId (resposta de /rest/v1/produtos) ----------
-teste('precosPorId monta o mapa id → centavos quando todos os ids vieram', () => {
-  assert.deepEqual(precosPorId([{ id: 'a', preco_centavos: 2990 }, { id: 'b', preco_centavos: 18990 }], ['b', 'a']), { a: 2990, b: 18990 });
-});
-teste('precosPorId: id desconhecido (não veio do banco) → null', () => {
-  assert.equal(precosPorId([{ id: 'a', preco_centavos: 2990 }], ['a', 'nao-existe']), null);
-  assert.equal(precosPorId([], ['a']), null);
-});
-teste('precosPorId: resposta fora do formato → null', () => {
-  for (const x of [null, {}, 'x', [{ id: 'a' }], [{ id: 'a', preco_centavos: 29.9 }], [{ id: 'a', preco_centavos: '2990' }],
-    [{ id: 'a', preco_centavos: 0 }], [{ id: 'a', preco_centavos: 10_000_001 }], [{ id: 1, preco_centavos: 2990 }], [null]]) {
-    assert.equal(precosPorId(x, ['a']), null, JSON.stringify(x));
-  }
 });
 teste('medidas padrão respeitam o mínimo dos Correios (11×2×16 cm)', () => {
   assert.ok(MEDIDAS_PADRAO.width >= 11 && MEDIDAS_PADRAO.height >= 2 && MEDIDAS_PADRAO.length >= 16);
 });
 teste('montarPedido não muda os objetos de entrada nem a tabela', () => {
   const itens = [{ id: 'a', quantidade: 1 }];
-  montarPedido('01018020', itens, {}, false).products[0].weight = 99;
+  montarPedido('01018020', itens).products[0].weight = 99;
   assert.deepEqual(itens, [{ id: 'a', quantidade: 1 }]);
   assert.equal(MEDIDAS_PADRAO.weight, 0.3);
 });
@@ -228,13 +191,16 @@ teste('validarOrcamento aceita cep, opção e itens (cep limpo)', () => {
   assert.deepEqual(validarOrcamento(OK), { ok: true, cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 },
     itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], seguro: false });
 });
-teste('validarOrcamento aceita seguro boolean e recusa outro tipo', () => {
+teste('validarOrcamento: seguro ausente = false; true/false aceitos', () => {
   assert.equal(validarOrcamento({ ...OK, seguro: true }).seguro, true);
-  for (const seguro of ['sim', 1, null]) {
+  assert.equal(validarOrcamento({ ...OK, seguro: false }).seguro, false);
+});
+for (const seguro of ['true', 1, 0, null, {}, [], 1500]) {
+  teste('validarOrcamento recusa seguro ' + JSON.stringify(seguro) + ' (400)', () => {
     const r = validarOrcamento({ ...OK, seguro });
     assert.equal(r.ok, false); assert.match(r.erro, /seguro/);
-  }
-});
+  });
+}
 teste('validarOrcamento usa as regras de validarEntrada para cep e itens', () => {
   assert.match(validarOrcamento({ ...OK, cep: '123' }).erro, /CEP/);
   assert.equal(validarOrcamento({ ...OK, itens: [] }).ok, false);
@@ -276,7 +242,7 @@ teste('orcar sem token: frete de teste (5000 centavos, prazo 7) e total em centa
       { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1, total_centavos: 7990 }],
     subtotal_centavos: 25970,
     frete: { id: 'teste', nome: 'Frete de teste', empresa: '', prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000, frete_alterado: false },
-    seguro: false,
+    seguro_centavos: 0,
     total_centavos: 30970,
     calculado_em: '2026-12-09T12:00:00.000Z',
   });
@@ -321,21 +287,42 @@ teste('orcar converte reais da cotação em centavos sem erro de arredondamento'
   assert.equal(r.corpo.frete.preco_centavos, 1001); assert.equal(r.corpo.frete.frete_alterado, false);
   assert.ok(Number.isInteger(r.corpo.total_centavos));
 });
-teste('orcar devolve seguro (boolean) e não muda os valores dos itens', () => {
-  const r = orcar(pedido({ seguro: true, opcao: { id: '1', preco_centavos: 3250 } }), LINHAS, COTACAO, AGORA);
-  assert.equal(r.status, 200); assert.equal(r.corpo.seguro, true);
-  assert.equal(r.corpo.subtotal_centavos, 25970); assert.equal(r.corpo.total_centavos, 25970 + 3250);
-  assert.equal(r.corpo.frete.frete_alterado, false);
-  assert.equal(orcar(pedido({ seguro: true }), LINHAS, null, AGORA).corpo.seguro, true);   // frete de teste: seguro guardado, valor igual
-  assert.equal(orcar(pedido({ seguro: true }), LINHAS, null, AGORA).corpo.frete.preco_centavos, 5000);
+// ---------- seguro: 30% do frete, cobrado pela loja ----------
+teste('seguroDoFrete = 30% do frete em centavos inteiros (arredonda)', () => {
+  assert.equal(seguroDoFrete(5000), 1500);
+  assert.equal(seguroDoFrete(1195), 359);   // 358,5 → 359
+  assert.equal(seguroDoFrete(3250), 975);
+  assert.equal(seguroDoFrete(4890), 1467);
+  assert.equal(seguroDoFrete(1), 0);
+  assert.equal(seguroDoFrete(0), 0);
+  for (const f of [1, 333, 1001, 9999, 10_000_000]) assert.ok(Number.isInteger(seguroDoFrete(f)), String(f));
 });
-teste('orçamento com seguro: valor declarado sai dos preços de carrinho_orcar (não da requisição)', () => {
-  const v = validarOrcamento({ ...OK, seguro: true, itens: [{ id: SUP, quantidade: 2, preco_centavos: 1 }, { id: VASO, quantidade: 1, insurance_value: 1 }] });
+teste('orcar com seguro no frete de teste: seguro 1500 e total = subtotal + frete + seguro', () => {
+  const r = orcar(pedido({ seguro: true }), LINHAS, null, AGORA);
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.seguro_centavos, 1500);
+  assert.equal(r.corpo.total_centavos, 25970 + 5000 + 1500);
+  assert.equal(r.corpo.frete.frete_alterado, false);
+});
+teste('orcar com seguro e token: 30% da opção recotada; sem seguro, 0', () => {
+  const r = orcar(pedido({ seguro: true, opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
+  assert.equal(r.corpo.seguro_centavos, 1467); assert.equal(r.corpo.total_centavos, 25970 + 4890 + 1467);
+  const s = orcar(pedido({ opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
+  assert.equal(s.corpo.seguro_centavos, 0); assert.equal(s.corpo.total_centavos, 25970 + 4890);
+});
+teste('orcar: frete mudou (frete_alterado) → seguro recalculado sobre o frete novo', () => {
+  const r = orcar(pedido({ seguro: true, opcao: { id: '1', preco_centavos: 3000 } }), LINHAS, COTACAO, AGORA);
+  assert.equal(r.corpo.frete.frete_alterado, true); assert.equal(r.corpo.frete.preco_centavos, 3250);
+  assert.equal(r.corpo.seguro_centavos, 975); assert.equal(r.corpo.total_centavos, 25970 + 3250 + 975);
+});
+teste('orcar: seguro sobre frete com centavos ímpares arredonda (1195 → 359)', () => {
+  const r = orcar(pedido({ seguro: true, opcao: { id: 'x', preco_centavos: 1195 } }), LINHAS, [{ id: 'x', nome: 'X', empresa: '', preco: 11.95, prazoMin: null, prazoMax: null }], AGORA);
+  assert.equal(r.corpo.seguro_centavos, 359); assert.equal(r.corpo.total_centavos, 25970 + 1195 + 359);
+});
+teste('orcar: valor do seguro nunca vem da requisição (campos extras ignorados)', () => {
+  const v = validarOrcamento({ ...OK, seguro: true, seguro_centavos: 1, total_centavos: 1 });
   assert.equal(v.ok, true);
-  const precos = precosDasLinhas(LINHAS);
-  assert.deepEqual(precos, { [SUP]: 8990, [VASO]: 7990 });
-  const p = montarPedido(v.cep, v.itens, precos, v.seguro);
-  assert.deepEqual(p.products.map((x) => x.insurance_value), [89.9, 79.9]);
+  assert.equal(orcar(v, LINHAS, null, AGORA).corpo.seguro_centavos, 1500);
 });
 teste('conferirCarrinho: quantidade, produto a mais ou a menos → itens_mudaram', () => {
   for (const linhas of [
