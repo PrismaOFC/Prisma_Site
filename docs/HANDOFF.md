@@ -108,10 +108,10 @@ do site). Só o site publicado ainda não a chama.
 
 | Peça | Estado |
 |---|---|
-| Migrações aplicadas | 0001 `perfis`, 0002 `tentativas_login_pk`, 0003 `correcoes_revisao`, 0004 `excluir_conta`, 0005 `carrinho`, 0006 `carrinho_ordem`, 0007 `produtos` (todas as 7 do repositório; a 0007 foi aplicada em 2026-12-09 e `produtos.sql`, `carrinho.sql`, `seguranca.sql`, `seguranca_2.sql` passaram depois dela) |
+| Migrações aplicadas | 0001 `perfis`, 0002 `tentativas_login_pk`, 0003 `correcoes_revisao`, 0004 `excluir_conta`, 0005 `carrinho`, 0006 `carrinho_ordem`, 0007 `produtos`, 0008 `disponibilidade_sem_email` |
 | Edge Function `entrar` | versão 3, ACTIVE, `verify_jwt=false` |
-| Edge Function `frete` | versão 3 publicada (o código do repo já devolve `503 frete_teste` sem token e `frete_indisponivel` com token vencido: **republicar antes de mergear**), ACTIVE, `verify_jwt=false`, republicada com a lógica em `_shared/`; `bash supabase/tests/frete.sh` passou (`falhas: 0`; entrada válida → 503 sem token). O código do repo agora tem o **seguro opcional** (lê preços com a service role): os casos de seguro de `frete.sh` só passam depois de republicar |
-| Edge Function `orcamento` | versão 1, ACTIVE, `verify_jwt=true`; `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login (`TOKEN=...`) ainda **não testado** |
+| Edge Function `frete` | versão 7, ACTIVE, `verify_jwt=false`; token pessoal do Melhor Envio configurado (vale até 10/12/2027: trocar o segredo `MELHOR_ENVIO_TOKEN` antes); cotação real e seguro opcional testados contra a API (`COM_TOKEN=1 bash supabase/tests/frete.sh` → `falhas: 0`) |
+| Edge Function `orcamento` | versão 5, ACTIVE, `verify_jwt=true`; `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login ainda **não testado**: o captcha do Supabase barra o login de teste (testar entrando pelo site com uma conta real) |
 | Configurações de Auth (Site URL, Redirect URLs, regras de senha, CAPTCHA, SMTP, modelos) | Alteradas pelo painel/API em sessões anteriores. **Não reli a configuração** nesta revisão; os valores esperados estão em `supabase/emails/LEIA-ME.md` |
 
 ### 2.4 O que vive só nos painéis (nunca no repositório)
