@@ -36,6 +36,7 @@ else
   espera "cep curto → 400"              '{"cep":"0101802","opcao":'"$TESTE"',"itens":'"$ITENS"'}' 400 'CEP inválido'
   espera "sem opção → 400"              '{"cep":"02859210","itens":'"$ITENS"'}' 400 'frete inválida'
   espera "preço da opção em reais → 400" '{"cep":"02859210","opcao":{"id":"teste","preco_centavos":50.5},"itens":'"$ITENS"'}' 400 'frete inválida'
+  espera "seguro string → 400"          '{"cep":"02859210","opcao":'"$TESTE"',"itens":'"$ITENS"',"seguro":"sim"}' 400 'seguro'
   espera "produto repetido → 400"       '{"cep":"02859210","opcao":'"$TESTE"',"itens":[{"id":"a","quantidade":1},{"id":"a","quantidade":1}]}' 400 'repetido'
   espera "id com aspas → 400"           '{"cep":"02859210","opcao":'"$TESTE"',"itens":[{"id":"a'"'"' OR 1=1","quantidade":1}]}' 400 'Produto inválido'
   grande=$(printf '{"cep":"02859210","opcao":%s,"itens":%s,"x":"%s"}' "$TESTE" "$ITENS" "$(head -c 12000 /dev/zero | tr '\0' a)")

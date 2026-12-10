@@ -122,7 +122,7 @@ teste('sessão inválida mostra Entrar sem erro', async b => {
 
 // ---------- Task 5: página de login ----------
 const json = (status, corpo, atraso = 0) => async () => { if (atraso) await new Promise(r => setTimeout(r, atraso)); return { status, contentType: 'application/json', body: JSON.stringify(corpo) }; };
-const disp = (u, e) => json(200, [{ usuario_livre: u, email_livre: e }]);
+const disp = u => json(200, [{ usuario_livre: u }]);
 async function preencherCadastro(p, { nome = 'Ana Silva', usuario = 'ana.silva', email = 'ana@x.com', senha = 'Senha!123' } = {}) {
   await p.goto(`${BASE}/login.html#criar`);
   await p.fill('#cad-nome', nome); await p.fill('#cad-usuario', usuario);
@@ -131,7 +131,7 @@ async function preencherCadastro(p, { nome = 'Ana Silva', usuario = 'ana.silva',
 const textoToasts = p => p.locator('.toast').allTextContents().then(t => t.join(' | '));
 
 teste('cadastro: usuário repetido mostra toast', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(false, true) } });
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(false) } });
   await preencherCadastro(p); await p.click('#form-cadastro button[type=submit]');
   await p.locator('.toast').first().waitFor();
   confere((await textoToasts(p)).includes('Esse nome de usuário já está em uso.'), await textoToasts(p));
@@ -139,7 +139,8 @@ teste('cadastro: usuário repetido mostra toast', async b => {
 });
 
 teste('cadastro: e-mail repetido mostra toast', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, false) } });
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
+    '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [] }) } });
   await preencherCadastro(p); await p.click('#form-cadastro button[type=submit]');
   await p.locator('.toast').first().waitFor();
   confere((await textoToasts(p)).includes('Já existe uma conta com esse e-mail.'), await textoToasts(p));
@@ -157,7 +158,7 @@ teste('cadastro: usuário inválido e senha curta mostram erro no campo', async 
 
 teste('cadastro: duplo clique envia uma vez e mostra "Confira seu e-mail"', async b => {
   const p = await novaPagina(b, 'desktop', { rotas: {
-    '/rpc/disponibilidade': disp(true, true),
+    '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }, 400) } });
   await preencherCadastro(p);
   await p.locator('#form-cadastro button[type=submit]').dblclick();
@@ -362,7 +363,7 @@ teste('senha: requisitos seguem as regras do servidor (A-Z, a-z, 0-9 e símbolos
 });
 
 teste('senha: servidor recusa senha fraca e o site avisa', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(422, { code: 'weak_password', message: 'Password should contain at least one character of each', weak_password: { reasons: ['characters'] } }) } });
   await preencherCadastro(p, { senha: 'Senha!123' });
   await p.click('#form-cadastro button[type=submit]');
@@ -372,7 +373,7 @@ teste('senha: servidor recusa senha fraca e o site avisa', async b => {
 });
 
 teste('senha: cadastro só envia com os 5 requisitos', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) } });
   for (const fraca of ['senhasemnada', 'Senha1234', 'Senha!abc', 'senha!123', 'SENHA!123', 'Sa1!']) {
     await preencherCadastro(p, { senha: fraca });
@@ -391,7 +392,7 @@ teste('senha: cadastro só envia com os 5 requisitos', async b => {
 const hashRecuperacao = () => { const s = JSON.parse(sessaoFalsa()); return `#access_token=${s.access_token}&refresh_token=r&expires_in=3600&token_type=bearer&type=recovery`; };
 
 teste('e-mail: o link do cadastro volta para email-confirmado.html', async b => {
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': json(200, { id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) } });
   await preencherCadastro(p);
   await p.click('#form-cadastro button[type=submit]');
@@ -526,7 +527,7 @@ teste('captcha: entrar envia o token para a função entrar e renova o captcha',
 teste('captcha: cadastro e esqueci a senha enviam o token ao Supabase', async b => {
   const corpos = {};
   const guardar = (nome, resp) => async route => { corpos[nome] = route.request().postDataJSON(); return resp; };
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true),
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true),
     '/auth/v1/signup': guardar('signup', { status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u9', email: 'ana@x.com', identities: [{ id: 'i1' }] }) }),
     '/auth/v1/recover': guardar('recover', { status: 200, contentType: 'application/json', body: '{}' }) } });
   await preencherCadastro(p);
@@ -542,7 +543,7 @@ teste('captcha: cadastro e esqueci a senha enviam o token ao Supabase', async b 
 
 teste('captcha: recusa do servidor mostra aviso de robô (cadastro, entrar e esqueci)', async b => {
   const recusa = json(400, { code: 'captcha_failed', error_code: 'captcha_failed', msg: 'captcha protection: request disallowed (invalid-input-response)' });
-  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true, true), '/auth/v1/signup': recusa, '/auth/v1/recover': recusa,
+  const p = await novaPagina(b, 'desktop', { rotas: { '/rpc/disponibilidade': disp(true), '/auth/v1/signup': recusa, '/auth/v1/recover': recusa,
     '/functions/v1/entrar': json(400, { erro: 'Não foi possível confirmar que você não é um robô. Tente de novo.' }) } });
   await preencherCadastro(p);
   await p.click('#form-cadastro button[type=submit]');
@@ -1080,7 +1081,8 @@ const OPCOES = [{ id: '1', nome: 'PAC', empresa: 'Correios', preco: 32.5, prazoM
   { id: '3', nome: '.Package', empresa: 'Jadlog', preco: 41, prazoMin: null, prazoMax: null },
   { id: '2', nome: 'SEDEX', empresa: 'Correios', preco: 48.9, prazoMin: 2, prazoMax: 3 }];
 const freteReal = json(200, { opcoes: OPCOES });
-const frete503 = json(503, { erro: 'frete_indisponivel', mensagem: 'Cotação indisponível.' });
+const frete503 = json(503, { erro: 'frete_teste', mensagem: 'Cotação real ainda não configurada.' });   // sem token: frete de teste
+const freteForaDoAr = json(503, { erro: 'frete_indisponivel', mensagem: 'Cotação indisponível.' });
 // Preços da migração 0007 (o que o servidor cobra): id -> {nome, centavos}
 const PRECOS_SQL = new Map([...fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/0007_produtos.sql'), 'utf8')
   .matchAll(/\('([a-z0-9-]+)',\s*'([^']+)',\s*(\d+)\)/g)].map(m => [m[1], { nome: m[2], centavos: +m[3] }]));
@@ -1094,7 +1096,7 @@ function orcamentoDe(corpo, { opcoes = OPCOES, somaFrete = 0 } = {}) {
     ? { id: 'teste', nome: 'Frete de teste', empresa: '', prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000 + somaFrete }
     : { id: o.id, nome: o.nome, empresa: o.empresa, prazoMin: o.prazoMin, prazoMax: o.prazoMax, teste: false, preco_centavos: Math.round(o.preco * 100) + somaFrete };
   frete.frete_alterado = frete.preco_centavos !== corpo.opcao.preco_centavos;
-  return { itens, subtotal_centavos: sub, frete, total_centavos: sub + frete.preco_centavos, calculado_em: '2026-12-09T12:00:00.000Z' };
+  return { itens, subtotal_centavos: sub, frete, seguro: corpo.seguro === true, total_centavos: sub + frete.preco_centavos, calculado_em: '2026-12-09T12:00:00.000Z' };
 }
 const orcamentoOk = async r => ({ status: 200, contentType: 'application/json', body: JSON.stringify(orcamentoDe(r.request().postDataJSON())) });
 async function mockar(p, { viacep = viacepOk, frete = frete503, orcamento = orcamentoOk } = {}) {
@@ -1199,6 +1201,31 @@ teste('checkout: limpar carrinho pede confirmação, cancelar mantém e confirma
   confere(!(await p.locator('#carrinho-conteudo').isVisible()), 'resumo visível com carrinho vazio');
 });
 
+teste('checkout: logado, voltar à aba (SIGNED_IN repetido) não relê perfil nem carrinho', async b => {
+  const sv = servidorCarrinho([{ produto: VASO, quantidade: 1 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirCarrinho(p, null);
+  const chamadasDe = nome => p.chamadas.filter(u => u.includes(nome)).length;
+  const antes = [chamadasDe('meu_perfil'), chamadasDe('carrinho_listar')];
+  const viu = await p.evaluate(() => new Promise(ok => {
+    window.sb.auth.onAuthStateChange(e => { if (e === 'SIGNED_IN') setTimeout(() => ok(true), 300); });   // registrado depois dos do site: roda depois deles
+    setTimeout(() => ok(false), 4000);
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  }));
+  confere(viu, 'o supabase-js não repetiu SIGNED_IN: o teste não prova nada');
+  confere(chamadasDe('meu_perfil') === antes[0] && chamadasDe('carrinho_listar') === antes[1],
+    `releu: perfil ${antes[0]}→${chamadasDe('meu_perfil')}, carrinho ${antes[1]}→${chamadasDe('carrinho_listar')}`);
+});
+
+teste('checkout: logado com produto que saiu do catálogo: ele some da conta e a lista não trava', async b => {
+  const sv = servidorCarrinho([{ produto: VASO, quantidade: 1 }, { produto: 'produto-que-saiu', quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirCarrinho(p, null);
+  confere(await p.locator('#carrinho-itens li').count() === 1, 'deveria listar só o vaso');
+  confere(sv.definir.some(c => c.p_produto === 'produto-que-saiu' && c.p_quantidade === 0), 'não removeu o produto da conta');
+  confere(!sv.itens.some(i => i.produto === 'produto-que-saiu'), 'produto continua na conta');
+});
+
 teste('checkout: CEP com menos de 8 dígitos dá erro no campo; CEP válido mostra frete e total', async b => {
   const p = await novaPagina(b, 'desktop');
   await abrirCarrinho(p, [{ id: SUP, quantidade: 3 }]);
@@ -1256,7 +1283,8 @@ teste('checkout: logado, pede o orçamento ao servidor, cria o pedido versão 2 
   confere(req.headers.authorization === 'Bearer ' + JSON.parse(s).access_token, 'Authorization: ' + req.headers.authorization);
   confere(req.headers.apikey === 'sb_publishable_GrsuQ94DMZgfK481xfbOJQ_T4_Omgd-' && /application\/json/.test(req.headers['content-type']), 'cabeçalhos');
   confere(JSON.stringify(req.body) === JSON.stringify({ cep: '01001000', opcao: { id: 'teste', preco_centavos: 5000 },
-    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] }), 'corpo: ' + JSON.stringify(req.body));
+    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], seguro: false }), 'corpo: ' + JSON.stringify(req.body));
+  confere(ped.seguro === false, 'seguro: ' + JSON.stringify(ped));
   confere(ped.versao === 2 && ped.cep === '01001000' && ped.subtotal_centavos === 25970 && ped.frete_centavos === 5000 && ped.total_centavos === 30970, JSON.stringify(ped));
   confere(!('subtotal' in ped) && !('total' in ped) && ped.calculado_em === '2026-12-09T12:00:00.000Z', 'campos: ' + JSON.stringify(ped));
   confere(JSON.stringify(ped.itens) === JSON.stringify([
@@ -1348,7 +1376,8 @@ teste('orçamento: 503, falha de rede e resposta 200 incoerente avisam e não cr
   const ruim = orcamentoDe({ cep: '01001000', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }] });
   for (const orcamento of [json(503, { erro: 'orcamento_indisponivel', mensagem: 'x' }), ABORTA, json(500, {}),
     json(200, { ...ruim, total_centavos: ruim.total_centavos + 1 }), json(200, { ...ruim, subtotal_centavos: 179.8 }),
-    json(200, { ...ruim, itens: [{ ...ruim.itens[0], quantidade: 1, total_centavos: 8990 }], subtotal_centavos: 8990, total_centavos: 13990 }), json(200, { lixo: 1 })]) {
+    json(200, { ...ruim, itens: [{ ...ruim.itens[0], quantidade: 1, total_centavos: 8990 }], subtotal_centavos: 8990, total_centavos: 13990 }), json(200, { lixo: 1 }),
+    json(200, { ...ruim, seguro: true }), json(200, (({ seguro, ...x }) => x)(ruim))]) {
     const p = await prontoParaPagar(b, { orcamento });
     await p.click('#ir-pagamento');
     await toastCom(p, 'Não foi possível calcular o total agora');
@@ -1497,7 +1526,7 @@ const COD = 'PRISMA-AB12CD';
 const PEDIDO = { versao: 2, codigo: COD, itens: [{ id: SUP, nome: 'Suporte para Headset', preco_centavos: 8990, quantidade: 2 }, { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1 }],
   cep: '02859210', subtotal_centavos: 25970, frete_centavos: 5000, total_centavos: 30970, calculado_em: '2026-12-08T12:00:00.000Z', criado: '2026-12-08T12:00:00.000Z',
   endereco: { logradouro: 'Rua I', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP' }, numero: '99', semNumero: false, complemento: 'Sala 01', observacoes: 'Deixar com o porteiro',
-  opcao: { id: 'teste', nome: 'Frete de teste', empresa: '', preco_centavos: 5000, prazoMin: 7, prazoMax: 7, teste: true }, prazo: '7 dias úteis (exemplo)' };
+  opcao: { id: 'teste', nome: 'Frete de teste', empresa: '', preco_centavos: 5000, prazoMin: 7, prazoMax: 7, teste: true }, prazo: '7 dias úteis (exemplo)', seguro: false };
 const PEDIDO_ANTIGO = { codigo: COD, itens: [{ id: SUP, nome: 'Suporte para Headset', preco: 100, quantidade: 2 }], cep: '01001000', subtotal: 200, frete: 50, total: 250, criado: '2026-12-08T12:00:00.000Z' };
 // pedido da versão 1 (valores em reais calculados no navegador): não vale mais
 const PEDIDO_V1 = { codigo: COD, itens: [{ id: SUP, nome: 'Suporte para Headset', preco: 89.9, quantidade: 2 }], cep: '02859210', subtotal: 179.8, frete: 50, total: 229.8,
@@ -1570,7 +1599,8 @@ teste('pagamento: snapshot corrompido ou incompleto é "não encontrado"', async
     { ...PEDIDO, itens: [{ ...PEDIDO.itens[0], preco_centavos: 89.9 }, PEDIDO.itens[1]] }, { ...PEDIDO, itens: [{ ...PEDIDO.itens[0], quantidade: 11 }, PEDIDO.itens[1]] },
     { ...PEDIDO, subtotal_centavos: -1, total_centavos: 4999 }, { ...PEDIDO, endereco: null }, { ...PEDIDO, endereco: { ...PEDIDO.endereco, cidade: 5 } }, { ...PEDIDO, numero: '' }, { ...PEDIDO, numero: 'a'.repeat(11) },
     { ...PEDIDO, semNumero: 'sim' }, { ...PEDIDO, semNumero: true }, { ...PEDIDO, complemento: 'x'.repeat(61) }, { ...PEDIDO, observacoes: 'x'.repeat(301) }, { ...PEDIDO, observacoes: 7 },
-    { ...PEDIDO, opcao: null }, { ...PEDIDO, opcao: { ...PEDIDO.opcao, preco_centavos: -1 } }, { ...PEDIDO, opcao: { ...PEDIDO.opcao, nome: '' } }, { ...PEDIDO, prazo: '' }, { ...PEDIDO, cep: '123' }, { ...PEDIDO, frete_centavos: 2000 }]) {
+    { ...PEDIDO, opcao: null }, { ...PEDIDO, opcao: { ...PEDIDO.opcao, preco_centavos: -1 } }, { ...PEDIDO, opcao: { ...PEDIDO.opcao, nome: '' } }, { ...PEDIDO, prazo: '' }, { ...PEDIDO, cep: '123' }, { ...PEDIDO, frete_centavos: 2000 },
+    sem('seguro'), { ...PEDIDO, seguro: 'sim' }, { ...PEDIDO, seguro: 1 }]) {
     const p = await pagLogado(b);
     await abrirPagamento(p, { pedido });
     confere(await p.locator('#pag-nao-encontrado').isVisible(), 'deveria não encontrar: ' + JSON.stringify(pedido));
@@ -1743,7 +1773,7 @@ teste('frete: cotação real mostra as opções (rádio), a mais barata marcada 
   confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado de 6 a 9 dias úteis', await resumo(p, '#res-prazo-linha'));
   confere(await p.locator('#frete-aviso').isHidden() || (await erroTxt(p, '#frete-aviso')) === '', 'aviso de teste não deveria aparecer');
   const req = p.fretesPedidos[0];
-  confere(JSON.stringify(req.body) === JSON.stringify({ cep: '02859210', itens: [{ id: SUP, quantidade: 2 }] }), 'corpo: ' + JSON.stringify(req.body));
+  confere(JSON.stringify(req.body) === JSON.stringify({ cep: '02859210', itens: [{ id: SUP, quantidade: 2 }], seguro: false }), 'corpo: ' + JSON.stringify(req.body));
   confere(req.headers.apikey === 'sb_publishable_GrsuQ94DMZgfK481xfbOJQ_T4_Omgd-' && /application\/json/.test(req.headers['content-type']), 'cabeçalhos');
   await p.locator('#frete-opcoes label').nth(2).click();
   confere(await resumo(p, '#res-total') === 'R$ 228,70', 'total: ' + await resumo(p, '#res-total'));
@@ -1755,8 +1785,8 @@ teste('frete: cotação real mostra as opções (rádio), a mais barata marcada 
   confere(!(await p.locator('#ir-pagamento').isDisabled()), 'pagamento deveria habilitar');
 });
 
-teste('frete: 503, 502 "frete_falhou", rede e tempo viram o frete de teste com o aviso; prazo "7 dias úteis (exemplo)"', async b => {
-  for (const frete of [frete503, json(502, { erro: 'frete_falhou', mensagem: 'x' }), ABORTA, json(200, { lixo: 1 })]) {
+teste('frete: sem token do Melhor Envio (503 "frete_teste") vira o frete de teste com o aviso; prazo "7 dias úteis (exemplo)"', async b => {
+  for (const frete of [frete503]) {
     const p = await comEndereco(b, { frete });
     await endereco(p);
     await clicarCalcular(p);
@@ -1767,6 +1797,19 @@ teste('frete: 503, 502 "frete_falhou", rede e tempo viram o frete de teste com o
     confere(await resumo(p, '#res-frete-linha') === 'Frete R$ 50,00 (valor de teste)', await FRETE_LINHA(p));
     confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado 7 dias úteis (exemplo)', await resumo(p, '#res-prazo-linha'));
     confere(await resumo(p, '#res-total') === 'R$ 229,80', 'total');
+    await p.context().close();
+  }
+});
+
+teste('frete: token vencido (503 "frete_indisponivel"), 502 "frete_falhou", rede, tempo e resposta estranha mostram erro, sem frete de teste e sem liberar o pagamento', async b => {
+  for (const frete of [freteForaDoAr, json(502, { erro: 'frete_falhou', mensagem: 'x' }), ABORTA, json(200, { lixo: 1 })]) {
+    const p = await comEndereco(b, { frete });
+    await endereco(p);
+    await clicarCalcular(p);
+    await p.waitForFunction(() => document.getElementById('frete-erro').textContent.trim() !== '');
+    confere((await erroTxt(p, '#frete-erro')).includes('Cotação de frete indisponível'), 'mensagem: ' + await erroTxt(p, '#frete-erro'));
+    confere(await resumo(p, '#res-frete') === '—' && await p.locator('#frete-opcoes input').count() === 0, 'mostrou frete');
+    confere(await p.locator('#ir-pagamento').isDisabled(), 'liberou pagamento');
     await p.context().close();
   }
 });
@@ -1857,6 +1900,10 @@ teste('frete: endereço, número, complemento, observações e opção escolhida
 teste('frete: valor guardado malformado é descartado ao carregar', async b => {
   const ruim = [{ cep: '123', valor: 50 }, 'lixo', { cep: '02859210', endereco: { logradouro: 'a', bairro: 'b', cidade: 'c', uf: 'SP' }, numero: '1', semNumero: false, complemento: '', observacoes: '', opcao: { id: 'x', nome: 'n', empresa: '', preco: -3, prazoMin: null, prazoMax: null, teste: false }, valor: -3 },
     { cep: '02859210', valor: 50 }, { cep: '02859210', endereco: { logradouro: 'a', bairro: 'b', cidade: 'c', uf: 'SP' }, numero: '1', semNumero: false, complemento: 7, observacoes: '', opcao: { id: 'teste', nome: 'n', empresa: '', preco: 50, prazoMin: 7, prazoMax: 7, teste: true }, valor: 50 }];
+  // sem seguro, seguro que não é boolean, ou seguro que não bate com a assinatura da cotação real
+  const bom = { cep: '02859210', endereco: { logradouro: 'a', bairro: 'b', cidade: 'c', uf: 'SP' }, numero: '1', semNumero: false, complemento: '', observacoes: '', seguro: false,
+    opcao: { id: '1', nome: 'PAC', empresa: 'Correios', preco: 32.5, prazoMin: 6, prazoMax: 9, teste: false }, valor: 32.5, assinatura: SUP + ':2' };
+  ruim.push((({ seguro, ...x }) => x)(bom), { ...bom, seguro: 'true' }, { ...bom, seguro: true }, { ...bom, assinatura: SUP + ':2|seguro' });
   for (const v of ruim) {
     const p = await comEndereco(b);
     await p.evaluate(([k, x]) => sessionStorage.setItem(k, typeof x === 'string' ? x : JSON.stringify(x)), ['prisma-frete', v]);
@@ -1892,6 +1939,87 @@ teste('endereço: pedido guarda endereço, número, opção e prazo; pagamento m
   confere(await resumo(p, '#pag-aviso') === 'Pagamento de teste — nenhum valor será cobrado', 'aviso de teste');
   confere(await resumo(p, '#pag-total') === 'Total R$ 228,70', await resumo(p, '#pag-total'));
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+// ---------- Seguro opcional do envio ----------
+const ROTULO_SEGURO = 'Adicionar seguro ao envio (cobre extravio e danos; valor declarado = valor dos produtos)';
+const guardado = p => p.evaluate(() => JSON.parse(sessionStorage.getItem('prisma-frete')));
+
+teste('seguro: caixa desmarcada por padrão, com rótulo associado e foco visível pelo teclado', async b => {
+  const p = await comEndereco(b);
+  await endereco(p);
+  const caixa = p.getByLabel(ROTULO_SEGURO);
+  confere(await caixa.count() === 1 && await caixa.getAttribute('id') === 'seguro', 'rótulo não associado');
+  confere(!(await caixa.isChecked()), 'deveria vir desmarcada');
+  await p.focus('#observacoes'); await p.keyboard.press('Tab');
+  confere(await p.evaluate(() => document.activeElement.id) === 'seguro', 'Tab não chegou à caixa');
+  const contorno = await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+  confere(contorno !== 'none', 'sem foco visível: ' + contorno);
+  await clicarCalcular(p);
+  confere(p.fretesPedidos[0].body.seguro === false, 'corpo: ' + JSON.stringify(p.fretesPedidos[0].body));
+  confere((await guardado(p)).seguro === false, 'guardado: ' + JSON.stringify(await guardado(p)));
+  const erros = p.erros.filter(e => !e.startsWith('Failed to load resource'));   // o navegador registra o 503 do frete de teste
+  confere(erros.length === 0, 'erros: ' + erros.join(' | '));
+});
+
+teste('seguro: marcar invalida a cotação real; o novo cálculo leva seguro:true, guarda e volta marcado ao recarregar', async b => {
+  const p = await comEndereco(b, { frete: freteReal });
+  await endereco(p);
+  await clicarCalcular(p);
+  await p.locator('#frete-opcoes input').first().waitFor();
+  await p.check('#seguro');
+  confere((await erroTxt(p, '#frete-aviso')) === 'Seguro mudou: calcule o frete de novo.', 'aviso: ' + await erroTxt(p, '#frete-aviso'));
+  confere(await resumo(p, '#res-frete') === '—' && await p.locator('#ir-pagamento').isDisabled(), 'frete continuou valendo');
+  confere(await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'frete guardado continua');
+  await clicarCalcular(p);
+  confere(p.fretesPedidos.length === 2 && JSON.stringify(p.fretesPedidos[1].body) === JSON.stringify({ cep: '02859210', itens: [{ id: SUP, quantidade: 2 }], seguro: true }),
+    'corpo: ' + JSON.stringify(p.fretesPedidos.map(x => x.body)));
+  const f = await guardado(p);
+  confere(f.seguro === true && f.assinatura === SUP + ':2|seguro', 'guardado: ' + JSON.stringify(f));
+  await p.reload(); await p.locator('#carrinho-itens li').waitFor();
+  confere(await p.isChecked('#seguro') && !(await p.locator('#ir-pagamento').isDisabled()), 'seguro/frete não restaurados');
+  await p.uncheck('#seguro');
+  confere(await resumo(p, '#res-frete') === '—' && await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'desmarcar deveria invalidar');
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('seguro: no frete de teste marcar não muda o valor, mas fica guardado', async b => {
+  const p = await comEndereco(b);
+  await endereco(p);
+  await clicarCalcular(p);
+  const total = await resumo(p, '#res-total');
+  await p.check('#seguro');
+  confere(await resumo(p, '#res-total') === total && !(await p.locator('#ir-pagamento').isDisabled()), 'frete de teste mudou');
+  confere((await guardado(p)).seguro === true, 'não guardou: ' + JSON.stringify(await guardado(p)));
+  await p.reload(); await p.locator('#carrinho-itens li').waitFor();
+  confere(await p.isChecked('#seguro') && await resumo(p, '#res-total') === total, 'não restaurou');
+});
+
+teste('seguro: o orçamento leva seguro:true, o pedido guarda e o pagamento mostra "Seguro: incluído"', async b => {
+  const sv = servidorCarrinho([{ produto: SUP, quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirCarrinho(p, null);
+  await mockar(p, { frete: freteReal });
+  await endereco(p);
+  await p.check('#seguro');
+  await clicarCalcular(p);
+  await p.locator('#frete-opcoes input').first().waitFor();
+  confere(p.fretesPedidos[0].body.seguro === true, 'frete: ' + JSON.stringify(p.fretesPedidos[0].body));
+  await p.click('#ir-pagamento');
+  await p.waitForURL(/pagamento\.html\?pedido=PRISMA-[A-Z0-9]{6}$/);
+  const corpo = p.orcamentosPedidos[0].body;
+  confere(corpo.seguro === true && !('insurance_value' in corpo) && corpo.itens.every(i => Object.keys(i).join() === 'id,quantidade'), 'orçamento: ' + JSON.stringify(corpo));
+  const ped = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-pedido-' + new URL(location.href).searchParams.get('pedido'))));
+  confere(ped.versao === 2 && ped.seguro === true, 'pedido: ' + JSON.stringify(ped));
+  await p.locator('#pag-resumo').waitFor();
+  confere(await p.locator('#pag-entrega-seguro').isVisible() && await resumo(p, '#pag-entrega-seguro') === 'Seguro incluído', 'linha: ' + await resumo(p, '#pag-entrega-seguro'));
+  confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
+});
+
+teste('pagamento: sem seguro não mostra a linha Seguro', async b => {
+  const p = await pagLogado(b);
+  await abrirPagamento(p, { pedido: PEDIDO });
+  confere(await p.locator('#pag-entrega-seguro').isHidden() && !(await resumo(p, '#pag-entrega')).includes('Seguro'), 'mostrou seguro');
 });
 
 teste('pagamento: Entrega mostra "S/N", omite complemento e observações vazios e o prazo de teste', async b => {

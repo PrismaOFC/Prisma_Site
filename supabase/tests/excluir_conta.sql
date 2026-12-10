@@ -30,8 +30,8 @@ do $$ declare r record; begin
   if not exists (select 1 from public.perfis where usuario = 'fica_aqui') then raise exception 'FALHOU: apagou outro perfil'; end if;
   if not exists (select 1 from public.tentativas_login where identificador = 'fica@teste.com') then raise exception 'FALHOU: apagou tentativas de outro'; end if;
   -- e-mail e usuário ficam livres de novo
-  select * into r from public.disponibilidade('vai_sair', 'apagar@teste.com');
-  if not (r.usuario_livre and r.email_livre) then raise exception 'FALHOU: nao liberou usuario/email'; end if;
+  select * into r from public.disponibilidade('vai_sair');
+  if not r.usuario_livre then raise exception 'FALHOU: nao liberou usuario/email'; end if;
 end $$;
 
 -- recriar conta com o mesmo e-mail e usuário funciona

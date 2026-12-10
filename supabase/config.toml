@@ -1,0 +1,9 @@
+# Lido pelo `supabase functions deploy` (CLI). Pelo painel/MCP, confira o "Verify JWT" de cada função.
+[functions.entrar]
+verify_jwt = false   # login público (ainda não há sessão)
+
+[functions.frete]
+verify_jwt = false   # cotação pública: visitante sem login também calcula
+
+[functions.orcamento]
+verify_jwt = true    # só quem está logado

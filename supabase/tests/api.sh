@@ -19,10 +19,10 @@ nega "rpc carrinho_orcar sem login" "$(req -X POST "$U/rest/v1/rpc/carrinho_orca
 nega "rpc private.chave (schema)"    "$(req -X POST "$U/rest/v1/rpc/chave" -H "Content-Profile: private" --data '{}')"
 # injection pela API: só pode responder booleanos, sem erro de SQL
 for carga in "' OR 1=1 --" "teste_ok' --" "x'); DROP TABLE perfis; --" "%"; do
-  body=$(python3 -c 'import json,sys;print(json.dumps({"p_usuario":sys.argv[1],"p_email":sys.argv[1]}))' "$carga")
+  body=$(python3 -c 'import json,sys;print(json.dumps({"p_usuario":sys.argv[1]}))' "$carga")
   s=$(req -X POST "$U/rest/v1/rpc/disponibilidade" --data "$body")
-  if [[ "$s" == "200" ]] && grep -q '"usuario_livre":true,"email_livre":true' /tmp/api_resp; then echo "ok   injection disponibilidade: $carga"; else echo "FALHOU injection: $carga ($s $(cat /tmp/api_resp))"; falhas=$((falhas+1)); fi
+  if [[ "$s" == "200" ]] && grep -q '"usuario_livre":true' /tmp/api_resp; then echo "ok   injection disponibilidade: $carga"; else echo "FALHOU injection: $carga ($s $(cat /tmp/api_resp))"; falhas=$((falhas+1)); fi
 done
-s=$(req -X POST "$U/rest/v1/rpc/disponibilidade" --data '{"p_usuario":"TESTE_OK","p_email":"x@y.com"}')
+s=$(req -X POST "$U/rest/v1/rpc/disponibilidade" --data '{"p_usuario":"TESTE_OK"}')
 grep -q '"usuario_livre":false' /tmp/api_resp && echo "ok   disponibilidade acha usuário existente" || { echo "FALHOU disponibilidade ($s $(cat /tmp/api_resp))"; falhas=$((falhas+1)); }
 echo "falhas: $falhas"; exit $falhas

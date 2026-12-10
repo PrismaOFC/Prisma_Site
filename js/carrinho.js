@@ -68,7 +68,10 @@
   async function lerServidor() {
     const { data, error } = await window.sb.rpc('carrinho_listar');
     if (error) throw error;
-    return normalizar((data || []).map(r => ({ id: r && r.produto, quantidade: r && r.quantidade })));
+    const linhas = (data || []).map(r => ({ id: r && r.produto, quantidade: r && r.quantidade }));
+    // Produto que saiu do catálogo travaria o pagamento (o servidor o vê, o site não): some da conta.
+    await Promise.all(linhas.filter(i => typeof i.id === 'string' && !existe(i.id)).map(i => definirNoServidor(i.id, 0)));
+    return normalizar(linhas);
   }
   function avisarErroServidor(error) {
     avisar(error && error.code === '54000' ? MSG_LIMITE_PRODUTOS : MSG_FALHA, 'erro');
@@ -96,6 +99,18 @@
     document.dispatchEvent(new CustomEvent('prisma:carrinho', { detail }));
   }
 
+  // Lê o carrinho de onde ele está (conta ou navegador). null = o servidor falhou (já avisou).
+  async function lerAtual() {
+    const conta = await logado();
+    try { return { conta, atual: conta ? await lerServidor() : lerLocal() }; }
+    catch { avisar(MSG_FALHA, 'erro'); return null; }
+  }
+  // Grava uma quantidade na conta; devolve o erro (ou null). Rede caindo vira erro, não rejeição.
+  async function definirNoServidor(id, qtd) {
+    try { return (await window.sb.rpc('carrinho_definir', { p_produto: id, p_quantidade: qtd })).error; }
+    catch (e) { return e || true; }
+  }
+
   // Grava a nova quantidade de um produto (0 remove) e anuncia o total.
   // Devolve true se gravou.
   async function gravar(id, qtd, contaAberta, atual) {
@@ -105,9 +120,7 @@
       pos >= 0 ? nova.splice(pos, 0, { id, quantidade: qtd }) : nova.push({ id, quantidade: qtd });
     }
     if (contaAberta) {
-      let error;
-      try { ({ error } = await window.sb.rpc('carrinho_definir', { p_produto: id, p_quantidade: qtd })); }
-      catch (e) { error = e || true; }   // rede caiu: mesmo aviso de falha, sem rejeitar
+      const error = await definirNoServidor(id, qtd);
       if (error) {
         avisarErroServidor(error);
         anunciar(somar(atual));
@@ -125,10 +138,9 @@
     return emFila(async () => {
       if (!existe(id)) return false;
       qtd = Number.isInteger(qtd) && qtd > 0 ? qtd : 1;
-      const conta = await logado();
-      let atual;
-      try { atual = conta ? await lerServidor() : lerLocal(); }
-      catch { avisar(MSG_FALHA, 'erro'); return false; }
+      const lido = await lerAtual();
+      if (!lido) return false;
+      const { conta, atual } = lido;
       const tinha = (atual.find(i => i.id === id) || { quantidade: 0 }).quantidade;
       if (tinha >= MAX_QTD) { avisar(MSG_LIMITE_QTD, 'info'); return false; }
       if (!tinha && atual.length >= MAX_PRODUTOS) { avisar(MSG_LIMITE_PRODUTOS, 'info'); return false; }
@@ -144,10 +156,9 @@
       if (!Number.isFinite(qtd) || qtd < 0) qtd = 0;
       if (qtd > 0 && !existe(id)) return;
       if (qtd > MAX_QTD) { avisar(MSG_LIMITE_QTD, 'info'); qtd = MAX_QTD; }
-      const conta = await logado();
-      let atual;
-      try { atual = conta ? await lerServidor() : lerLocal(); }
-      catch { avisar(MSG_FALHA, 'erro'); return; }
+      const lido = await lerAtual();
+      if (!lido) return;
+      const { conta, atual } = lido;
       if (qtd > 0 && !atual.some(i => i.id === id) && atual.length >= MAX_PRODUTOS) {
         avisar(MSG_LIMITE_PRODUTOS, 'info');
         return;
@@ -160,10 +171,9 @@
   // Devolve true se ficou vazio; se o servidor falhar no meio, avisa e devolve false.
   function limpar() {
     return emFila(async () => {
-      const conta = await logado();
-      let atual;
-      try { atual = conta ? await lerServidor() : lerLocal(); }
-      catch { avisar(MSG_FALHA, 'erro'); return false; }
+      const lido = await lerAtual();
+      if (!lido) return false;
+      const { conta, atual } = lido;
       if (!atual.length) return true;
       if (!conta) {
         if (!gravarLocal([])) { avisar(MSG_FALHA, 'erro'); return false; }
@@ -172,9 +182,7 @@
       }
       let restantes = atual;
       for (const { id } of atual) {
-        let error;
-        try { ({ error } = await window.sb.rpc('carrinho_definir', { p_produto: id, p_quantidade: 0 })); }
-        catch (e) { error = e || true; }
+        const error = await definirNoServidor(id, 0);
         if (error) {
           avisarErroServidor(error);
           anunciar(somar(restantes));
@@ -308,10 +316,12 @@
   })();
   somaInicial.then(atualizarIcone);
   if (window.sb) {
-    window.sb.auth.onAuthStateChange(evento => {
+    let usuario = null;   // o supabase-js repete SIGNED_IN ao voltar para a aba: só o primeiro de cada login conta
+    window.sb.auth.onAuthStateChange((evento, sessao) => {
       // setTimeout: não chamar o Supabase de dentro do aviso de login (pode travar o supabase-js)
-      if (evento === 'SIGNED_IN') setTimeout(aoEntrar);
-      if (evento === 'SIGNED_OUT') setTimeout(aoSair);
+      if (evento === 'INITIAL_SESSION' && sessao) usuario = sessao.user.id;   // já logado ao abrir: a soma inicial já cuidou
+      if (evento === 'SIGNED_IN' && !(sessao && sessao.user.id === usuario)) { usuario = sessao && sessao.user.id; setTimeout(aoEntrar); }
+      if (evento === 'SIGNED_OUT') { usuario = null; setTimeout(aoSair); }
     });
   }
 })();

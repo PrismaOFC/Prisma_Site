@@ -1,5 +1,5 @@
 /* Página de login: abas, validação, cadastro, entrar, recuperar senha.
-   Depende de js/supabase.js (window.sb), js/config.js e js/toast.js. */
+   Depende de js/supabase.js (window.sb), js/config.js, js/toast.js, js/captcha.js (PRISMA_CAPTCHA) e js/senha.js (PRISMA_SENHA). */
 (function () {
   const sb = window.sb;
   const hashInicial = location.hash;               // lido antes do Supabase limpar a URL
@@ -15,7 +15,8 @@
     paineis.forEach(p => { $('painel-' + p).hidden = p !== nome; });
     const abas = document.querySelector('.login-abas');
     abas.hidden = !(nome === 'entrar' || nome === 'criar');
-    [['entrar', $('aba-entrar')], ['criar', $('aba-criar')]].forEach(([p, aba]) => {
+    ['entrar', 'criar'].forEach(p => {
+      const aba = $('aba-' + p);
       aba.setAttribute('aria-selected', String(p === nome));
       aba.tabIndex = p === nome ? 0 : -1;
     });
@@ -134,13 +135,9 @@
     const email = $('cad-email').value.trim().toLowerCase();
     const senha = $('cad-senha').value;
 
-    const { data: d, error: e1 } = await sb.rpc('disponibilidade', { p_usuario: usuario, p_email: email });
+    const { data: d, error: e1 } = await sb.rpc('disponibilidade', { p_usuario: usuario });
     if (e1) throw e1;
-    const livre = d && d[0];
-    let ocupado = false;
-    if (livre && !livre.usuario_livre) { toast('Esse nome de usuário já está em uso.', 'erro'); erro($('cad-usuario'), 'Escolha outro nome de usuário.'); ocupado = true; }
-    if (livre && !livre.email_livre) { toast('Já existe uma conta com esse e-mail.', 'erro'); erro($('cad-email'), 'Use outro e-mail ou entre na sua conta.'); ocupado = true; }
-    if (ocupado) return;
+    if (d && d[0] && !d[0].usuario_livre) { toast('Esse nome de usuário já está em uso.', 'erro'); erro($('cad-usuario'), 'Escolha outro nome de usuário.'); return; }
 
     const { data, error } = await sb.auth.signUp({
       email, password: senha,

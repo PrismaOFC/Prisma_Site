@@ -40,8 +40,7 @@ html{scroll-padding-top:96px}  /* o cabeçalho é fixo: campos focados não fica
 body{background:var(--preto);color:var(--branco);font-family:Inter,system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 img{max-width:100%;display:block}
 a{color:inherit;text-decoration:none}
-h1,h2,h3,.orb{font-family:Orbitron,sans-serif;letter-spacing:.02em}  /* fonte de títulos da marca */
-.mont{font-family:Montserrat,sans-serif}
+h1,h2,h3{font-family:Orbitron,sans-serif;letter-spacing:.02em}  /* fonte de títulos da marca */
 :focus-visible{outline:2px solid var(--azul);outline-offset:3px;border-radius:4px}  /* foco visível para navegação por teclado */
 
 
@@ -548,7 +547,7 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .pag-principal{display:grid;gap:1.4rem;min-width:0}
 .pag-endereco{margin:0 0 .6rem;color:var(--branco);line-height:1.55;overflow-wrap:anywhere}
 .pag-entrega-linha{margin:.5rem 0 0;color:#c9cad3;line-height:1.5;overflow-wrap:anywhere;white-space:pre-line}
-.pag-entrega-linha[hidden]{display:none}
+.pag-entrega-linha[hidden],.res-linha[hidden]{display:none}
 .pag-entrega-linha span:first-child{color:var(--muted);font-size:.85rem}
 .pagamento-pagina .res-linha span:last-child{overflow-wrap:anywhere}
 .pag-codigo{font-family:Orbitron,sans-serif;font-weight:700;letter-spacing:.06em;color:var(--azul);overflow-wrap:anywhere}

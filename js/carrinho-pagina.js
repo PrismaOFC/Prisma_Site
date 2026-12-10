@@ -8,11 +8,11 @@
    Precisa ser carregado DEPOIS de catalogo.js e carrinho.js e ANTES de main.js.
    Guardado em sessionStorage:
      prisma-frete          → {cep:'02859210', endereco:{logradouro,bairro,cidade,uf}, numero, semNumero,
-                              complemento, observacoes, opcao:{id,nome,empresa,preco,prazoMin,prazoMax,teste}, valor,
-                              assinatura (itens da cotação real; null no frete de teste)}
+                              complemento, observacoes, seguro (boolean), opcao:{id,nome,empresa,preco,prazoMin,prazoMax,teste}, valor,
+                              assinatura (itens + seguro da cotação real; null no frete de teste)}
      prisma-pedido-<cód.>  → {versao:2, codigo, itens:[{id,nome,preco_centavos,quantidade}], cep, endereco, numero,
                               semNumero, complemento, observacoes, opcao:{id,nome,empresa,preco_centavos,prazoMin,prazoMax,teste},
-                              prazo, subtotal_centavos, frete_centavos, total_centavos, calculado_em, criado}
+                              prazo, seguro, subtotal_centavos, frete_centavos, total_centavos, calculado_em, criado}
                               (todos os valores vêm da resposta da função "orcamento", nunca do navegador)
    Dados do ViaCEP e da função de frete entram só por textContent.
    ===================================================================== */
@@ -23,6 +23,8 @@
   const MAX_QTD = 10;
   const OPCAO_TESTE = Object.freeze({ id: 'teste', nome: 'Frete de teste', empresa: '', preco: 50, prazoMin: 7, prazoMax: 7, teste: true });
   const RE_NUMERO = /^[A-Za-z0-9\-\/ ]{1,10}$/;
+  const SUFIXO_SEGURO = '|seguro';   // fim da assinatura de uma cotação real feita com seguro
+  const MSG_FRETE_FORA = 'Cotação de frete indisponível no momento. Tente de novo em instantes.';
   const URL_FRETE = `${window.PRISMA_SUPABASE.url}/functions/v1/frete`;
   const URL_ORCAMENTO = `${window.PRISMA_SUPABASE.url}/functions/v1/orcamento`;
   const MSG_ORCAMENTO = 'Não foi possível calcular o total agora. Tente de novo.';
@@ -73,10 +75,11 @@
       if (!enderecoValido(f.endereco) || typeof f.semNumero !== 'boolean') return null;
       if (typeof f.numero !== 'string' || (f.semNumero ? f.numero !== '' : !(RE_NUMERO.test(f.numero) && f.numero === f.numero.trim()))) return null;
       if (!texto(f.complemento, 0, 60) || !texto(f.observacoes, 0, 300) || !opcaoValida(f.opcao) || f.valor !== f.opcao.preco) return null;
-      if (f.assinatura !== null && !texto(f.assinatura, 1, 2000)) return null;
+      if (typeof f.seguro !== 'boolean' || (f.assinatura !== null && !texto(f.assinatura, 1, 2000))) return null;
       if (f.opcao.teste ? f.assinatura !== null : f.assinatura === null) return null;   // cotação real sempre guarda os itens
+      if (f.assinatura !== null && f.assinatura.endsWith(SUFIXO_SEGURO) !== f.seguro) return null;
       return { cep: f.cep, endereco: copiaEndereco(f.endereco), numero: f.numero, semNumero: f.semNumero, complemento: f.complemento,
-        observacoes: f.observacoes, opcao: copiaOpcao(f.opcao), valor: f.opcao.preco, assinatura: f.assinatura };
+        observacoes: f.observacoes, seguro: f.seguro, opcao: copiaOpcao(f.opcao), valor: f.opcao.preco, assinatura: f.assinatura };
     } catch { return null; }
   }
   function gravarFrete(f) {
@@ -177,11 +180,13 @@
     carregar();
   });
 
-  const assinatura = () => lista.map(i => `${i.id}:${i.quantidade}`).sort().join(',');
+  const totalItens = () => lista.reduce((t, i) => t + i.quantidade, 0);
+  // itens + seguro: a cotação real depende dos dois
+  const assinatura = () => lista.map(i => `${i.id}:${i.quantidade}`).sort().join(',') + ($('seguro').checked ? SUFIXO_SEGURO : '');
 
   // ---------- resumo ----------
   function desenharResumo() {
-    const n = lista.reduce((t, i) => t + i.quantidade, 0);
+    const n = totalItens();
     const subtotal = lista.reduce((t, i) => t + CAT.produto(i.id).precoCentavos * i.quantidade, 0);   // centavos
     $('res-subtotal-rotulo').textContent = `Subtotal (${rotuloItens(n)})`;
     $('res-subtotal').textContent = brlC(subtotal);
@@ -210,15 +215,14 @@
     try { itens = await CARRINHO.itens(); }
     catch { estado('erro'); return; }   // erro do servidor: não finge que o carrinho está vazio
     lista = itens;
-    if (frete && !frete.opcao.teste) {   // a cotação real depende dos itens; a de teste vale sempre
-      if (assinatura() !== frete.assinatura) invalidar('Itens mudaram: calcule o frete de novo.');
-    }
+    // a cotação real depende dos itens; a de teste vale sempre
+    if (frete && !frete.opcao.teste && assinatura() !== frete.assinatura) invalidar('Itens mudaram: calcule o frete de novo.');
     if (!lista.length) { estado('vazio'); return; }
     desenhar();
   }
 
   // ---------- CEP (ViaCEP) ----------
-  const campo = $('cep'), numero = $('numero'), semNumero = $('sem-numero'), complemento = $('complemento'), obs = $('observacoes');
+  const campo = $('cep'), numero = $('numero'), semNumero = $('sem-numero'), complemento = $('complemento'), obs = $('observacoes'), seguro = $('seguro');
   const alvoErro = (campoEl, idErro, msg) => {
     $(idErro).textContent = msg;
     if (campoEl) campoEl.setAttribute('aria-invalid', msg ? 'true' : 'false');
@@ -341,6 +345,15 @@
     if (frete) { frete = { ...frete, observacoes: obs.value.trim() }; gravarFrete(frete); }
   });
 
+  // Seguro muda o preço da cotação real (como os itens); no frete de teste o valor é o mesmo e só se guarda a escolha.
+  seguro.addEventListener('change', () => {
+    erroFrete('');
+    cancelarCotacao();   // uma cotação em andamento foi pedida com o seguro antigo
+    if (!frete) return;
+    if (frete.opcao.teste) { frete = { ...frete, seguro: seguro.checked }; gravarFrete(frete); }
+    else invalidar('Seguro mudou: calcule o frete de novo.');
+  });
+
   // ---------- opções de frete ----------
   function desenharOpcoes() {
     const caixa = $('frete-opcoes');
@@ -359,11 +372,11 @@
     });
   }
 
-  const camposAtuais = () => ({ cep: endereco.cep, numero: valorNumero(), semNumero: semNumero.checked, complemento: complemento.value.trim() });
-  const mesmosCampos = (a, b) => a.cep === b.cep && a.numero === b.numero && a.semNumero === b.semNumero && a.complemento === b.complemento;
+  const camposAtuais = () => ({ cep: endereco.cep, numero: valorNumero(), semNumero: semNumero.checked, complemento: complemento.value.trim(), seguro: seguro.checked });
+  const mesmosCampos = (a, b) => a.cep === b.cep && a.numero === b.numero && a.semNumero === b.semNumero && a.complemento === b.complemento && a.seguro === b.seguro;
   function montarFrete(o, c, assin) {
     return { cep: c.cep, endereco: copiaEndereco(endereco), numero: c.numero, semNumero: c.semNumero, complemento: c.complemento,
-      observacoes: obs.value.trim(), opcao: copiaOpcao(o), valor: o.preco, assinatura: assin };
+      observacoes: obs.value.trim(), seguro: c.seguro, opcao: copiaOpcao(o), valor: o.preco, assinatura: assin };
   }
   function escolher(o) {
     frete = montarFrete(o, camposAtuais(), frete ? frete.assinatura : null);
@@ -372,22 +385,23 @@
   }
 
   // Interpreta a resposta da função "frete": {tipo:'real', opcoes} | {tipo:'erro', mensagem} | {tipo:'teste'}
-  async function cotar(cep) {
+  async function cotar(cep, comSeguro) {
     let r;
     try {
       r = await buscar(URL_FRETE, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave },
-        body: JSON.stringify({ cep, itens: lista.map(i => ({ id: i.id, quantidade: i.quantidade })) }) }, 10000);
-    } catch { return { tipo: 'teste' }; }
+        body: JSON.stringify({ cep, itens: lista.map(i => ({ id: i.id, quantidade: i.quantidade })), seguro: comSeguro }) }, 10000);
+    } catch { return { tipo: 'erro', mensagem: MSG_FRETE_FORA }; }
     let d = null;
     try { d = await r.json(); } catch { /* corpo ilegível */ }
     const msg = d && typeof d.mensagem === 'string' && d.mensagem ? d.mensagem.slice(0, 200) : '';
     if (r.status === 400) return { tipo: 'erro', mensagem: msg || 'Confira o CEP e tente de novo.' };
     if (r.status === 502 && d && d.erro === 'sem_opcoes') return { tipo: 'erro', mensagem: msg || 'Não encontramos opção de entrega para este CEP.' };
-    if (!r.ok || !d || !Array.isArray(d.opcoes)) return { tipo: 'teste' };   // 503 / 502 / resposta inesperada
+    if (r.status === 503 && d && d.erro === 'frete_teste') return { tipo: 'teste' };   // só sem token do Melhor Envio
+    if (!r.ok || !d || !Array.isArray(d.opcoes)) return { tipo: 'erro', mensagem: MSG_FRETE_FORA };   // 503 / 502 / resposta inesperada
     const validas = d.opcoes.map(o => o && typeof o === 'object' && (typeof o.id === 'string' || typeof o.id === 'number') ? { id: String(o.id), nome: o.nome, empresa: typeof o.empresa === 'string' ? o.empresa : '', preco: o.preco,
       prazoMin: Number.isInteger(o.prazoMin) && Number.isInteger(o.prazoMax) ? o.prazoMin : null, prazoMax: Number.isInteger(o.prazoMin) && Number.isInteger(o.prazoMax) ? o.prazoMax : null, teste: false } : null)
       .filter(o => opcaoValida(o)).sort((a, b) => a.preco - b.preco).slice(0, 5);
-    return validas.length ? { tipo: 'real', opcoes: validas } : { tipo: 'teste' };
+    return validas.length ? { tipo: 'real', opcoes: validas } : { tipo: 'erro', mensagem: MSG_FRETE_FORA };
   }
 
   $('form-endereco').addEventListener('submit', async e => {
@@ -404,12 +418,12 @@
     const id = ++cotacaoId;
     const sig = assinatura(), enviado = camposAtuais();
     botao.disabled = true; botao.textContent = 'Calculando…';
-    const r = await cotar(endereco.cep);
+    const r = await cotar(endereco.cep, enviado.seguro);
     if (id !== cotacaoId) return;   // algo mudou durante a cotação (cancelarCotacao já liberou o botão)
     botao.disabled = false; botao.textContent = 'Calcular frete';
     if (!mesmosCampos(enviado, camposAtuais())) return;   // endereço/número/complemento mudaram: resposta de outro endereço
     if (sig !== assinatura()) { aviso('Itens mudaram: calcule o frete de novo.'); return; }
-    if (r.tipo === 'erro') { opcoes = []; frete = null; gravarFrete(null); erroFrete(r.mensagem); desenharOpcoes(); desenharResumo(); return; }
+    if (r.tipo === 'erro') { invalidar(''); erroFrete(r.mensagem); return; }
     let assin = null;
     if (r.tipo === 'real') { opcoes = r.opcoes; assin = sig; }
     else { opcoes = [copiaOpcao(OPCAO_TESTE)]; aviso('Cotação real indisponível no momento — valor de teste.'); }
@@ -423,6 +437,7 @@
   function aplicarFrete(f) {
     campo.value = mascaraCep(f.cep);
     semNumero.checked = f.semNumero;
+    seguro.checked = f.seguro;
     numero.disabled = f.semNumero;
     numero.value = f.numero;
     complemento.value = f.complemento;
@@ -448,8 +463,8 @@
 
   // Resposta 200 da função "orcamento" coerente com o que foi enviado? (inteiros, somas, mesmos itens)
   const inteiro = (v, min) => Number.isSafeInteger(v) && v >= min;
-  function orcamentoValido(d, enviados) {
-    if (!d || typeof d !== 'object' || !Array.isArray(d.itens) || d.itens.length !== enviados.length) return false;
+  function orcamentoValido(d, enviados, comSeguro) {
+    if (!d || typeof d !== 'object' || !Array.isArray(d.itens) || d.itens.length !== enviados.length || d.seguro !== comSeguro) return false;
     const ok = d.itens.every(i => i && typeof i === 'object' && texto(i.nome, 1, 120) && inteiro(i.preco_centavos, 1)
       && enviados.some(e => e.id === i.id && e.quantidade === i.quantidade) && i.total_centavos === i.preco_centavos * i.quantidade);
     const f = d.frete;
@@ -465,7 +480,7 @@
       const r = await buscar(URL_ORCAMENTO, { method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave, Authorization: 'Bearer ' + sessao.access_token },
         body: JSON.stringify({ cep: frete.cep, opcao: { id: frete.opcao.id, preco_centavos: emCentavos(frete.valor) },
-          itens: itens.map(i => ({ id: i.id, quantidade: i.quantidade })) }) }, 10000);
+          itens: itens.map(i => ({ id: i.id, quantidade: i.quantidade })), seguro: frete.seguro }) }, 10000);
       let d = null;
       try { d = await r.json(); } catch { /* corpo ilegível */ }
       return { status: r.status, d };
@@ -496,7 +511,7 @@
         const nomes = (Array.isArray(r.d.produtos) ? r.d.produtos : []).map(id => CAT.produto(id)).filter(Boolean).map(p => p.nome);
         window.toast(nomes.length ? `${nomes.join(', ')} não está mais disponível. Remova do carrinho para continuar.`
           : 'Algum produto do carrinho não está mais disponível. Remova-o para continuar.', 'erro');
-      } else if (!r || r.status !== 200 || !orcamentoValido(r.d, itens)) {
+      } else if (!r || r.status !== 200 || !orcamentoValido(r.d, itens, enviado.seguro)) {
         window.toast(MSG_ORCAMENTO, 'erro');
       } else if (r.d.frete.frete_alterado) {
         // mesma opção, preço novo: mostra o total certo e espera a pessoa confirmar com outro clique
@@ -512,7 +527,7 @@
         const codigo = novoCodigo();
         const pedido = { versao: 2, codigo, itens: d.itens.map(i => ({ id: i.id, nome: i.nome, preco_centavos: i.preco_centavos, quantidade: i.quantidade })),
           cep: frete.cep, endereco: frete.endereco, numero: frete.numero, semNumero: frete.semNumero, complemento: frete.complemento,
-          observacoes: frete.observacoes, opcao, prazo: prazoTexto(opcao),
+          observacoes: frete.observacoes, opcao, prazo: prazoTexto(opcao), seguro: d.seguro,
           subtotal_centavos: d.subtotal_centavos, frete_centavos: f.preco_centavos, total_centavos: d.total_centavos,
           calculado_em: d.calculado_em, criado: new Date().toISOString() };
         sessionStorage.setItem('prisma-pedido-' + codigo, JSON.stringify(pedido));
@@ -529,7 +544,7 @@
   function limparFrete() {
     buscaId++;
     frete = null; endereco = null; opcoes = [];
-    campo.value = ''; numero.value = ''; numero.disabled = false; semNumero.checked = false; complemento.value = ''; obs.value = '';
+    campo.value = ''; numero.value = ''; numero.disabled = false; semNumero.checked = false; seguro.checked = false; complemento.value = ''; obs.value = '';
     for (const [c, id] of [[campo, 'cep-erro'], [numero, 'numero-erro']]) alvoErro(c, id, '');
     erroFrete(''); aviso(''); contador();
     $('buscar-cep').disabled = false; $('buscar-cep').textContent = 'Buscar CEP';
@@ -544,8 +559,7 @@
     if (!e.detail) return;
     if (e.detail.motivo === 'sair') limparFrete();
     if (ocupado) return;
-    const atual = lista.reduce((t, i) => t + i.quantidade, 0);
-    if (e.detail.motivo || e.detail.total !== atual) carregar();
+    if (e.detail.motivo || e.detail.total !== totalItens()) carregar();
   });
   addEventListener('storage', e => { if (!ocupado && (e.key === 'prisma-carrinho' || e.key === null)) carregar(); });
 

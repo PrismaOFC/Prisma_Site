@@ -34,20 +34,19 @@
   const linkEmail = () => link(email, 'mailto:' + email);
   const enderecoTexto = () => `${e.logradouro}, nº ${e.numero}, ${e.complemento} — ${e.bairro}, ${e.cidade}/${e.uf} — CEP ${e.cep}`;
   const dataBR = iso => iso.split('-').reverse().join('/');
-  const prazoTexto = () => `${L.prazoEntregaExemplo} (exemplo)`;
 
   // Lista "Dados da loja": [rótulo, texto ou elemento]
-  function linhasDados(comPrazo = true) {
+  function linhasDados(comPrazo) {
     const linhas = [
       ['Loja', L.razaoSocial || L.nome],
       ['CNPJ', L.cnpj]
     ];
     if (email) linhas.push(['E-mail', linkEmail()]);
     linhas.push(['WhatsApp', linkWhats()], ['Endereço', enderecoTexto()]);
-    if (comPrazo) linhas.push(['Prazo de entrega', prazoTexto()]);
+    if (comPrazo) linhas.push(['Prazo de entrega', `${L.prazoEntregaExemplo} (exemplo)`]);
     return linhas;
   }
-  function listaDados(comPrazo = true) {
+  function listaDados(comPrazo) {
     const dl = el('dl', 'legal-dados');
     for (const [rotulo, valor] of linhasDados(comPrazo)) {
       const linha = el('div', 'legal-dado');
