@@ -48,6 +48,7 @@
 
   // ---------- validação (valores vindos do ViaCEP, da função de frete ou do sessionStorage) ----------
   const texto = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;
+  const DIAS_PREPARO = 1;   // dia útil extra no início do prazo: preparação e criação da peça
   const prazoOk = v => v === null || (Number.isInteger(v) && v >= 0 && v <= 365);
   function opcaoValida(o) {
     return !!o && typeof o === 'object' && texto(o.id, 1, 60) && texto(o.nome, 1, 80) && texto(o.empresa, 0, 80)
@@ -63,10 +64,11 @@
   const copiaEndereco = e => ({ logradouro: e.logradouro, bairro: e.bairro, cidade: e.cidade, uf: e.uf });
 
   function prazoTexto(o) {
-    if (o.teste) return '7 dias úteis (exemplo)';
+    if (o.teste) return `${7 + DIAS_PREPARO} dias úteis (exemplo)`;
     if (o.prazoMin === null || o.prazoMax === null) return 'prazo a confirmar';
     const dias = n => `${n} ${n === 1 ? 'dia útil' : 'dias úteis'}`;
-    return o.prazoMin === o.prazoMax ? dias(o.prazoMin) : `de ${o.prazoMin} a ${o.prazoMax} dias úteis`;
+    const min = o.prazoMin + DIAS_PREPARO, max = o.prazoMax + DIAS_PREPARO;
+    return min === max ? dias(min) : `de ${min} a ${max} dias úteis`;
   }
 
   // ---------- frete (sessionStorage) ----------

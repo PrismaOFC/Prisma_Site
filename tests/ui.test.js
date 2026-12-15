@@ -1292,7 +1292,7 @@ teste('checkout: logado, pede o orçamento ao servidor, cria o pedido versão 2 
     { id: SUP, nome: 'Suporte para Headset', preco_centavos: 8990, quantidade: 2 },
     { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1 }]), 'itens: ' + JSON.stringify(ped.itens));
   confere(typeof ped.criado === 'string' || typeof ped.criado === 'number', 'criado');
-  confere(ped.endereco.cidade === 'São Paulo' && ped.numero === '99' && ped.semNumero === false && ped.opcao.teste === true && ped.prazo === '7 dias úteis (exemplo)', 'endereço/opção: ' + JSON.stringify(ped));
+  confere(ped.endereco.cidade === 'São Paulo' && ped.numero === '99' && ped.semNumero === false && ped.opcao.teste === true && ped.prazo === '8 dias úteis (exemplo)', 'endereço/opção: ' + JSON.stringify(ped));
 });
 
 teste('checkout: falha do servidor mostra erro com "Tentar de novo", nunca "carrinho vazio"', async b => {
@@ -1766,20 +1766,20 @@ teste('frete: cotação real mostra as opções (rádio), a mais barata marcada 
   await p.locator('#frete-opcoes input[type=radio]').first().waitFor();
   const rot = (await p.locator('#frete-opcoes label').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
   confere(rot.length === 3, 'opções: ' + rot.length);
-  confere(rot[0].includes('Correios PAC') && rot[0].includes('R$ 32,50') && rot[0].includes('de 6 a 9 dias úteis'), rot[0]);
+  confere(rot[0].includes('Correios PAC') && rot[0].includes('R$ 32,50') && rot[0].includes('de 7 a 10 dias úteis'), rot[0]);
   confere(rot[1].includes('Jadlog .Package') && rot[1].includes('R$ 41,00') && rot[1].includes('prazo a confirmar'), rot[1]);
-  confere(rot[2].includes('Correios SEDEX') && rot[2].includes('R$ 48,90') && rot[2].includes('de 2 a 3 dias úteis'), rot[2]);
+  confere(rot[2].includes('Correios SEDEX') && rot[2].includes('R$ 48,90') && rot[2].includes('de 3 a 4 dias úteis'), rot[2]);
   confere(await p.locator('#frete-opcoes input').nth(0).isChecked(), 'mais barata deveria vir marcada');
   confere(await resumo(p, '#res-frete-linha') === 'Frete R$ 32,50', await FRETE_LINHA(p));
   confere(await resumo(p, '#res-total') === 'R$ 212,30', 'total: ' + await resumo(p, '#res-total'));
-  confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado de 6 a 9 dias úteis', await resumo(p, '#res-prazo-linha'));
+  confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado de 7 a 10 dias úteis', await resumo(p, '#res-prazo-linha'));
   confere(await p.locator('#frete-aviso').isHidden() || (await erroTxt(p, '#frete-aviso')) === '', 'aviso de teste não deveria aparecer');
   const req = p.fretesPedidos[0];
   confere(JSON.stringify(req.body) === JSON.stringify({ cep: '02859210', itens: [{ id: SUP, quantidade: 2 }] }), 'corpo: ' + JSON.stringify(req.body));
   confere(req.headers.apikey === 'sb_publishable_GrsuQ94DMZgfK481xfbOJQ_T4_Omgd-' && /application\/json/.test(req.headers['content-type']), 'cabeçalhos');
   await p.locator('#frete-opcoes label').nth(2).click();
   confere(await resumo(p, '#res-total') === 'R$ 228,70', 'total: ' + await resumo(p, '#res-total'));
-  confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado de 2 a 3 dias úteis', 'prazo: ' + await resumo(p, '#res-prazo-linha'));
+  confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado de 3 a 4 dias úteis', 'prazo: ' + await resumo(p, '#res-prazo-linha'));
   await p.locator('#frete-opcoes label').nth(1).click();
   confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado prazo a confirmar', 'prazo nulo: ' + await resumo(p, '#res-prazo-linha'));
   const f = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
@@ -1787,7 +1787,7 @@ teste('frete: cotação real mostra as opções (rádio), a mais barata marcada 
   confere(!(await p.locator('#ir-pagamento').isDisabled()), 'pagamento deveria habilitar');
 });
 
-teste('frete: sem token do Melhor Envio (503 "frete_teste") vira o frete de teste com o aviso; prazo "7 dias úteis (exemplo)"', async b => {
+teste('frete: sem token do Melhor Envio (503 "frete_teste") vira o frete de teste com o aviso; prazo "8 dias úteis (exemplo)"', async b => {
   for (const frete of [frete503]) {
     const p = await comEndereco(b, { frete });
     await endereco(p);
@@ -1797,7 +1797,7 @@ teste('frete: sem token do Melhor Envio (503 "frete_teste") vira o frete de test
     const rot = (await p.locator('#frete-opcoes label').allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
     confere(rot.length === 1 && rot[0].includes('Frete de teste') && rot[0].includes('R$ 50,00'), 'opções: ' + rot.join('|'));
     confere(await resumo(p, '#res-frete-linha') === 'Frete R$ 50,00 (valor de teste)', await FRETE_LINHA(p));
-    confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado 7 dias úteis (exemplo)', await resumo(p, '#res-prazo-linha'));
+    confere(await resumo(p, '#res-prazo-linha') === 'Prazo estimado 8 dias úteis (exemplo)', await resumo(p, '#res-prazo-linha'));
     confere(await resumo(p, '#res-total') === 'R$ 229,80', 'total');
     await p.context().close();
   }
@@ -1930,12 +1930,12 @@ teste('endereço: pedido guarda endereço, número, opção e prazo; pagamento m
   await p.waitForURL(/pagamento\.html\?pedido=PRISMA-[A-Z0-9]{6}$/);
   const ped = JSON.parse(await p.evaluate(c => sessionStorage.getItem('prisma-pedido-' + new URL(location.href).searchParams.get('pedido')), null));
   confere(ped.versao === 2 && ped.subtotal_centavos === 17980 && ped.frete_centavos === 4890 && ped.total_centavos === 22870 && ped.opcao.preco_centavos === 4890, 'valores: ' + JSON.stringify(ped));
-  confere(ped.cep === '02859210' && ped.numero === '99-A' && ped.semNumero === false && ped.complemento === 'Sala 01 <b>x</b>' && ped.opcao.id === '2' && ped.prazo === 'de 2 a 3 dias úteis'
+  confere(ped.cep === '02859210' && ped.numero === '99-A' && ped.semNumero === false && ped.complemento === 'Sala 01 <b>x</b>' && ped.opcao.id === '2' && ped.prazo === 'de 3 a 4 dias úteis'
     && ped.endereco.logradouro === 'Rua I' && ped.endereco.uf === 'SP' && ped.observacoes.includes('portaria'), 'snapshot: ' + JSON.stringify(ped));
   await p.locator('#pag-resumo').waitFor();
   const t = (await resumo(p, '#pag-entrega'));
   confere(t.includes('Rua I, 99-A — Jardim Vitória Régia (Zona Norte) — São Paulo/SP — CEP 02859-210'), 'entrega: ' + t);
-  confere(t.includes('Sala 01 <b>x</b>') && t.includes('Correios SEDEX') && t.includes('de 2 a 3 dias úteis') && t.includes('<img src=x onerror="window.__xss=1"> deixar na portaria'), 'entrega: ' + t);
+  confere(t.includes('Sala 01 <b>x</b>') && t.includes('Correios SEDEX') && t.includes('de 3 a 4 dias úteis') && t.includes('<img src=x onerror="window.__xss=1"> deixar na portaria'), 'entrega: ' + t);
   confere(await p.locator('#pag-entrega b, #pag-entrega img').count() === 0, 'criou elemento');
   confere(!(await p.evaluate(() => window.__xss)), 'executou');
   confere(await resumo(p, '#pag-aviso') === 'Pagamento de teste — nenhum valor será cobrado', 'aviso de teste');
@@ -2432,7 +2432,7 @@ teste('lgpd: loja.js expõe os dados fixos da loja', async b => {
   await p.goto(`${BASE}/privacidade.html`);
   const L = await p.evaluate(() => JSON.parse(JSON.stringify(window.PRISMA_LOJA)));
   confere(L.nome === 'PRISMA' && L.razaoSocial === 'PRISMA (razão social a preencher)', 'nome/razão social');
-  confere(L.cnpj === 'XX.XXX.XXX/XXX1-XX', 'cnpj');
+  confere(L.cnpj === '70.627.395/0001-32', 'cnpj');
   confere(JSON.stringify(L.endereco) === JSON.stringify({ logradouro: 'Rua I', numero: '99', complemento: 'Sala 01 — 1º andar', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', cep: '02859-210' }), 'endereço');
   confere(L.whatsapp.numero === '5511967429055' && L.whatsapp.exibicao === '(11) 96742-9055', 'whatsapp');
   confere(L.prazoEntregaExemplo === '7 dias úteis' && L.arrependimentoDias === 7 && L.atualizadoEm === '2026-12-09', 'prazo/arrependimento/data');
@@ -2461,7 +2461,7 @@ for (const u of PAGINAS_COMPLETAS) {
     confere(await p.locator('.legal-rodape').count() === 1, 'bloco legal deve existir uma vez');
     confere(await p.evaluate(() => document.querySelector('.legal-rodape').closest('footer') === document.querySelector('footer')), 'fora do primeiro <footer>');
     const t = (await bloco.innerText()).replace(/\s+/g, ' ');
-    for (const trecho of ['Política de privacidade', 'Trocas e entregas', 'Aviso de cookies', 'Dados da loja', 'XX.XXX.XXX/XXX1-XX', 'CNPJ',
+    for (const trecho of ['Política de privacidade', 'Trocas e entregas', 'Aviso de cookies', 'Dados da loja', '70.627.395/0001-32', 'CNPJ',
       'Rua I', '99', 'Sala 01 — 1º andar', 'Jardim Vitória Régia (Zona Norte)', 'São Paulo', 'SP', '02859-210', '(11) 96742-9055',
     ]) confere(t.includes(trecho), `falta "${trecho}" em: ${t}`);
     confere(!/prazo de entrega/i.test(t), 'o rodapé não deve mostrar o prazo de entrega (ele fica no carrinho e em Trocas e entregas): ' + t);
@@ -2675,7 +2675,7 @@ teste('lgpd: privacidade.html tem as seções, âncoras e fatos verificados no c
   for (const id of ['controlador', 'dados-coletados', 'finalidades', 'compartilhamento', 'retencao', 'direitos', 'seguranca', 'cookies', 'criancas', 'mudancas'])
     confere(await p.locator('main h2#' + id).count() === 1, 'falta a seção #' + id);
   const t = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
-  for (const trecho of ['Lei 13.709/2018', 'XX.XXX.XXX/XXX1-XX', '02859-210', '(11) 96742-9055', 'sb-', '-auth-token', 'prisma-carrinho', 'prisma-aviso-cookies', 'prisma-frete', 'prisma-pedido-',
+  for (const trecho of ['Lei 13.709/2018', '70.627.395/0001-32', '02859-210', '(11) 96742-9055', 'sb-', '-auth-token', 'prisma-carrinho', 'prisma-aviso-cookies', 'prisma-frete', 'prisma-pedido-',
     'Turnstile', 'Supabase', 'Google Fonts', 'ViaCEP', 'Melhor Envio', 'WhatsApp', 'art. 18', 'AES-256', 'Excluir conta', 'publicidade', '09/12/2026'])
     confere(t.includes(trecho), `privacidade sem "${trecho}"`);
   // âncora #cookies leva à seção
@@ -2691,7 +2691,7 @@ teste('lgpd: trocas-e-entregas.html traz frete, prazo de exemplo, arrependimento
   for (const id of ['frete', 'arrependimento', 'trocas', 'como-solicitar', 'dados-da-loja'])
     confere(await p.locator('main h2#' + id).count() === 1, 'falta a seção #' + id);
   const t = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
-  for (const trecho of ['7 dias úteis', 'exemplo', 'art. 49', '7 dias corridos', 'recebimento', 'frete', 'art. 26', '30 dias', '90 dias', 'WhatsApp', 'XX.XXX.XXX/XXX1-XX', '02859-210'])
+  for (const trecho of ['7 dias úteis', 'exemplo', 'art. 49', '7 dias corridos', 'recebimento', 'frete', 'art. 26', '30 dias', '90 dias', 'WhatsApp', '70.627.395/0001-32', '02859-210'])
     confere(t.includes(trecho), `trocas sem "${trecho}"`);
 });
 
