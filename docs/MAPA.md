@@ -27,10 +27,10 @@ flowchart LR
   C -->|RPC carrinho_listar/definir| DB[(Supabase: carrinho, produtos)]
   CP[carrinho-pagina.js] -->|CEP| V[ViaCEP]
   CP -->|POST| F[função frete] -->|cotação| ME[Melhor Envio]
-  CP -->|POST + seguro true/false| O[função orcamento]
+  CP -->|POST| O[função orcamento]
   O -->|carrinho_orcar| DB
   O -->|recota frete| ME
-  O -->|subtotal + frete + seguro 30%| CP
+  O -->|subtotal + frete (já com 30% de seguro)| CP
   CP -->|sessionStorage prisma-frete| PG[pagamento.js]
   PG -->|pedido v2 fictício| FIM[confirmação]
 ```

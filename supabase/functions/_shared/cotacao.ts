@@ -8,7 +8,7 @@
 // Mínimo dos Correios: 11 (largura) × 2 (altura) × 16 (comprimento) cm.
 // MEDIDAS_PADRAO vale para todo id; para um produto específico, acrescente em
 // MEDIDAS_POR_ID só o que muda, ex.: "caneca-prisma": { weight: 0.5 }
-// Sem valor declarado (insurance_value 0): o seguro opcional é cobrado pela loja (30% do frete, _shared/orcamento.ts).
+// Sem valor declarado (insurance_value 0): o seguro não é contratado; a loja embute 30% no frete (embutirSeguro, abaixo).
 export const MEDIDAS_PADRAO = Object.freeze({ width: 15, height: 10, length: 16, weight: 0.3 });
 export const MEDIDAS_POR_ID: Record<string, Partial<Medidas>> = {};
 // ====================================================================================
@@ -23,6 +23,9 @@ export type Medidas = { width: number; height: number; length: number; weight: n
 export type Item = { id: string; quantidade: number };
 export type Opcao = { id: string; nome: string; empresa: string; preco: number; prazoMin: number | null; prazoMax: number | null };
 export type Validacao = { ok: true; cep: string; itens: Item[] } | { ok: false; erro: string };
+
+// Seguro embutido: o frete mostrado e cobrado = preço do Melhor Envio + 30% (em centavos inteiros, arredondado).
+export const embutirSeguro = (centavos: number): number => Math.round(centavos * 13 / 10);
 
 export const ehObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -101,7 +104,7 @@ export function interpretarResposta(json: unknown): { opcoes: Opcao[] } {
     const [prazoMin, prazoMax] = prazo(e);
     const empresa = ehObjeto(e.company) && typeof e.company.name === "string" ? e.company.name.trim().slice(0, 60) : "";
     const id = typeof e.id === "number" || typeof e.id === "string" ? String(e.id).slice(0, 20) : nome;
-    opcoes.push({ id, nome, empresa, preco: Math.round(preco * 100) / 100, prazoMin, prazoMax });
+    opcoes.push({ id, nome, empresa, preco: embutirSeguro(Math.round(preco * 100)) / 100, prazoMin, prazoMax });
   }
   opcoes.sort((a, b) => a.preco - b.preco);
   return { opcoes: opcoes.slice(0, MAX_OPCOES) };

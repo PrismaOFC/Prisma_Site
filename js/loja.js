@@ -1,13 +1,13 @@
 /* =====================================================================
    PRISMA — Dados fixos da loja (um só lugar)
    Lidos por js/lgpd.js (rodapé, páginas legais). Para mudar um dado da loja,
-   mude só aqui. A razão social ainda é provisória: trocar antes do lançamento.
+   mude só aqui.
    Se "email" ficar vazio, nenhuma página mostra linha nem link de e-mail.
    Carregado com "defer", ANTES de js/lgpd.js.
    ===================================================================== */
 window.PRISMA_LOJA = Object.freeze({
   nome: 'PRISMA',
-  razaoSocial: 'PRISMA (razão social a preencher)',
+  razaoSocial: 'PRISMA TECNOLOGIA E FABRICAÇÃO LTDA.',
   cnpj: '70.627.395/0001-32',
   endereco: Object.freeze({
     logradouro: 'Rua I',

@@ -2,9 +2,9 @@
 // Rodar: node --experimental-strip-types tests/frete.test.mjs
 import assert from 'node:assert/strict';
 import {
-  ORIGEM_CEP, MEDIDAS_PADRAO, validarEntrada, montarPedido, interpretarResposta, falhaDoMelhorEnvio,
+  ORIGEM_CEP, MEDIDAS_PADRAO, validarEntrada, montarPedido, interpretarResposta, falhaDoMelhorEnvio, embutirSeguro,
 } from '../supabase/functions/_shared/cotacao.ts';
-import { FRETE_TESTE, validarOrcamento, conferirCarrinho, orcar, seguroDoFrete } from '../supabase/functions/_shared/orcamento.ts';
+import { FRETE_TESTE, validarOrcamento, conferirCarrinho, orcar } from '../supabase/functions/_shared/orcamento.ts';
 
 let falhas = 0, total = 0;
 function teste(nome, fn) {
@@ -120,7 +120,7 @@ teste('montarPedido não muda os objetos de entrada nem a tabela', () => {
 // ---------- interpretarResposta ----------
 teste('interpretarResposta: amostra PAC da documentação', () => {
   assert.deepEqual(interpretarResposta([PAC]), {
-    opcoes: [{ id: '1', nome: 'PAC', empresa: 'Correios', preco: 37.79, prazoMin: 8, prazoMax: 9 }],
+    opcoes: [{ id: '1', nome: 'PAC', empresa: 'Correios', preco: 49.13, prazoMin: 8, prazoMax: 9 }],
   });
 });
 teste('interpretarResposta descarta item com campo error', () => {
@@ -129,23 +129,23 @@ teste('interpretarResposta descarta item com campo error', () => {
 teste('interpretarResposta descarta preço "0.00"', () => {
   assert.deepEqual(interpretarResposta([PRECO_ZERO, PAC]).opcoes.map((o) => o.nome), ['PAC']);
 });
-teste('interpretarResposta: preços em string viram número com 2 casas e ordena pelo preço', () => {
+teste('interpretarResposta: preços em string viram número com 2 casas, com 30% de seguro embutido, ordenados pelo preço', () => {
   const r = interpretarResposta([SEDEX, PAC, { ...PAC, id: 9, name: 'Barato', custom_price: '12.345' }]);
-  assert.deepEqual(r.opcoes.map((o) => [o.nome, o.preco]), [['Barato', 12.35], ['PAC', 37.79], ['SEDEX', 59.9]]);
+  assert.deepEqual(r.opcoes.map((o) => [o.nome, o.preco]), [['Barato', 16.06], ['PAC', 49.13], ['SEDEX', 77.87]]);
   assert.equal(typeof r.opcoes[0].preco, 'number');
   assert.deepEqual([r.opcoes[2].prazoMin, r.opcoes[2].prazoMax], [3, 4]);
 });
 teste('interpretarResposta usa price quando custom_price falta ou não é número', () => {
   const sem = { ...PAC }; delete sem.custom_price;
-  assert.equal(interpretarResposta([sem]).opcoes[0].preco, 37.79);
-  assert.equal(interpretarResposta([{ ...PAC, custom_price: 'abc', price: '20.10' }]).opcoes[0].preco, 20.1);
-  assert.equal(interpretarResposta([{ ...PAC, custom_price: undefined, price: 15 }]).opcoes[0].preco, 15);
+  assert.equal(interpretarResposta([sem]).opcoes[0].preco, 49.13);
+  assert.equal(interpretarResposta([{ ...PAC, custom_price: 'abc', price: '20.10' }]).opcoes[0].preco, 26.13);
+  assert.equal(interpretarResposta([{ ...PAC, custom_price: undefined, price: 15 }]).opcoes[0].preco, 19.5);
 });
 teste('interpretarResposta: sem ranges usa custom_delivery_time / delivery_time', () => {
   const a = { ...PAC }; delete a.custom_delivery_range; delete a.delivery_range;
   assert.deepEqual([interpretarResposta([a]).opcoes[0].prazoMin, interpretarResposta([a]).opcoes[0].prazoMax], [9, 9]);
   const b = { id: 5, name: 'X', price: '10.00', delivery_time: 6, company: { name: 'Y' } };
-  assert.deepEqual(interpretarResposta([b]).opcoes[0], { id: '5', nome: 'X', empresa: 'Y', preco: 10, prazoMin: 6, prazoMax: 6 });
+  assert.deepEqual(interpretarResposta([b]).opcoes[0], { id: '5', nome: 'X', empresa: 'Y', preco: 13, prazoMin: 6, prazoMax: 6 });
   const c = { ...PAC, custom_delivery_range: undefined };   // cai no delivery_range
   assert.deepEqual([interpretarResposta([c]).opcoes[0].prazoMin, interpretarResposta([c]).opcoes[0].prazoMax], [8, 9]);
 });
@@ -156,7 +156,7 @@ teste('interpretarResposta: sem prazo nenhum → prazoMin/prazoMax null', () => 
 teste('interpretarResposta: no máximo 5 opções (as mais baratas)', () => {
   const lista = Array.from({ length: 8 }, (_, i) => ({ ...PAC, id: i + 1, custom_price: String(80 - i * 10) }));
   const r = interpretarResposta(lista);
-  assert.deepEqual(r.opcoes.map((o) => o.preco), [10, 20, 30, 40, 50]);
+  assert.deepEqual(r.opcoes.map((o) => o.preco), [13, 26, 39, 52, 65]);
 });
 teste('interpretarResposta: array vazio → nenhuma opção', () => {
   assert.deepEqual(interpretarResposta([]), { opcoes: [] });
@@ -189,18 +189,11 @@ const SUP = 'suporte-para-headset', VASO = 'vaso-geometrico';
 const OK = { cep: '02859-210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] };
 teste('validarOrcamento aceita cep, opção e itens (cep limpo)', () => {
   assert.deepEqual(validarOrcamento(OK), { ok: true, cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 },
-    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], seguro: false });
+    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] });
 });
-teste('validarOrcamento: seguro ausente = false; true/false aceitos', () => {
-  assert.equal(validarOrcamento({ ...OK, seguro: true }).seguro, true);
-  assert.equal(validarOrcamento({ ...OK, seguro: false }).seguro, false);
+teste('validarOrcamento ignora um "seguro" enviado (não existe mais: o frete já o inclui)', () => {
+  for (const seguro of [true, false, 'sim', null, 1500]) assert.deepEqual(validarOrcamento({ ...OK, seguro }), validarOrcamento(OK));
 });
-for (const seguro of ['true', 1, 0, null, {}, [], 1500]) {
-  teste('validarOrcamento recusa seguro ' + JSON.stringify(seguro) + ' (400)', () => {
-    const r = validarOrcamento({ ...OK, seguro });
-    assert.equal(r.ok, false); assert.match(r.erro, /seguro/);
-  });
-}
 teste('validarOrcamento usa as regras de validarEntrada para cep e itens', () => {
   assert.match(validarOrcamento({ ...OK, cep: '123' }).erro, /CEP/);
   assert.equal(validarOrcamento({ ...OK, itens: [] }).ok, false);
@@ -242,7 +235,6 @@ teste('orcar sem token: frete de teste (5000 centavos, prazo 7) e total em centa
       { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1, total_centavos: 7990 }],
     subtotal_centavos: 25970,
     frete: { id: 'teste', nome: 'Frete de teste', empresa: '', prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000, frete_alterado: false },
-    seguro_centavos: 0,
     total_centavos: 30970,
     calculado_em: '2026-12-09T12:00:00.000Z',
   });
@@ -287,42 +279,23 @@ teste('orcar converte reais da cotação em centavos sem erro de arredondamento'
   assert.equal(r.corpo.frete.preco_centavos, 1001); assert.equal(r.corpo.frete.frete_alterado, false);
   assert.ok(Number.isInteger(r.corpo.total_centavos));
 });
-// ---------- seguro: 30% do frete, cobrado pela loja ----------
-teste('seguroDoFrete = 30% do frete em centavos inteiros (arredonda)', () => {
-  assert.equal(seguroDoFrete(5000), 1500);
-  assert.equal(seguroDoFrete(1195), 359);   // 358,5 → 359
-  assert.equal(seguroDoFrete(3250), 975);
-  assert.equal(seguroDoFrete(4890), 1467);
-  assert.equal(seguroDoFrete(1), 0);
-  assert.equal(seguroDoFrete(0), 0);
-  for (const f of [1, 333, 1001, 9999, 10_000_000]) assert.ok(Number.isInteger(seguroDoFrete(f)), String(f));
+// ---------- seguro embutido: frete = preço do Melhor Envio + 30% ----------
+teste('embutirSeguro = preço + 30% em centavos inteiros (arredonda)', () => {
+  assert.equal(embutirSeguro(5000), 6500);
+  assert.equal(embutirSeguro(3779), 4913);   // 4912,7 → 4913
+  assert.equal(embutirSeguro(1000), 1300);
+  assert.equal(embutirSeguro(1), 1);
+  assert.equal(embutirSeguro(0), 0);
+  for (const f of [1, 333, 1001, 9999, 10_000_000]) assert.ok(Number.isInteger(embutirSeguro(f)), String(f));
 });
-teste('orcar com seguro no frete de teste: seguro 1500 e total = subtotal + frete + seguro', () => {
-  const r = orcar(pedido({ seguro: true }), LINHAS, null, AGORA);
-  assert.equal(r.status, 200);
-  assert.equal(r.corpo.seguro_centavos, 1500);
-  assert.equal(r.corpo.total_centavos, 25970 + 5000 + 1500);
-  assert.equal(r.corpo.frete.frete_alterado, false);
+teste('interpretarResposta: usa custom_price (se válido) + 30%, nunca o preço puro', () => {
+  assert.equal(interpretarResposta([{ ...PAC, price: '10.00', custom_price: '20.00' }]).opcoes[0].preco, 26);
+  assert.equal(interpretarResposta([{ ...PAC, custom_price: '0.00', price: '10.00' }]).opcoes[0].preco, 13);
 });
-teste('orcar com seguro e token: 30% da opção recotada; sem seguro, 0', () => {
+teste('orcar não tem seguro: total = subtotal + frete (o frete cotado já o inclui)', () => {
   const r = orcar(pedido({ seguro: true, opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
-  assert.equal(r.corpo.seguro_centavos, 1467); assert.equal(r.corpo.total_centavos, 25970 + 4890 + 1467);
-  const s = orcar(pedido({ opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
-  assert.equal(s.corpo.seguro_centavos, 0); assert.equal(s.corpo.total_centavos, 25970 + 4890);
-});
-teste('orcar: frete mudou (frete_alterado) → seguro recalculado sobre o frete novo', () => {
-  const r = orcar(pedido({ seguro: true, opcao: { id: '1', preco_centavos: 3000 } }), LINHAS, COTACAO, AGORA);
-  assert.equal(r.corpo.frete.frete_alterado, true); assert.equal(r.corpo.frete.preco_centavos, 3250);
-  assert.equal(r.corpo.seguro_centavos, 975); assert.equal(r.corpo.total_centavos, 25970 + 3250 + 975);
-});
-teste('orcar: seguro sobre frete com centavos ímpares arredonda (1195 → 359)', () => {
-  const r = orcar(pedido({ seguro: true, opcao: { id: 'x', preco_centavos: 1195 } }), LINHAS, [{ id: 'x', nome: 'X', empresa: '', preco: 11.95, prazoMin: null, prazoMax: null }], AGORA);
-  assert.equal(r.corpo.seguro_centavos, 359); assert.equal(r.corpo.total_centavos, 25970 + 1195 + 359);
-});
-teste('orcar: valor do seguro nunca vem da requisição (campos extras ignorados)', () => {
-  const v = validarOrcamento({ ...OK, seguro: true, seguro_centavos: 1, total_centavos: 1 });
-  assert.equal(v.ok, true);
-  assert.equal(orcar(v, LINHAS, null, AGORA).corpo.seguro_centavos, 1500);
+  assert.equal('seguro_centavos' in r.corpo, false);
+  assert.equal(r.corpo.total_centavos, 25970 + 4890);
 });
 teste('conferirCarrinho: quantidade, produto a mais ou a menos → itens_mudaram', () => {
   for (const linhas of [
