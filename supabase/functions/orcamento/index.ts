@@ -1,10 +1,10 @@
 // Edge Function "orcamento" (verify_jwt = true): preço, frete e total calculados no servidor.
-// Entrada: POST {cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}], seguro?: boolean} com o token da pessoa
+// Entrada: POST {cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}]} com o token da pessoa
 // (Authorization: Bearer <access_token>). O carrinho e os preços vêm do banco
 // (public.carrinho_orcar(), chamada com o token da pessoa: só lê o carrinho dela);
-// o frete é cotado de novo no Melhor Envio (sem token: só o frete de teste); com seguro, a loja cobra
-// 30% do frete recotado (seguroDoFrete em ../_shared/orcamento.ts).
-// Saída 200: {itens, subtotal_centavos, frete:{..., preco_centavos, frete_alterado}, seguro_centavos, total_centavos, calculado_em}.
+// o frete é cotado de novo no Melhor Envio (sem token: só o frete de teste); o preço
+// do frete já inclui 30% de seguro (embutirSeguro em ../_shared/cotacao.ts).
+// Saída 200: {itens, subtotal_centavos, frete:{..., preco_centavos, frete_alterado}, total_centavos, calculado_em}.
 // 409: itens_mudaram | produto_indisponivel | frete_mudou. 401: sem login. 503: banco ou frete indisponível.
 // Tudo em centavos inteiros. Lógica pura e testada: ../_shared/orcamento.ts (tests/frete.test.mjs).
 import { cors, lerJson, respondeJson } from "../_shared/http.ts";

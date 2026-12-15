@@ -131,9 +131,6 @@
               <textarea id="observacoes" name="observacoes" maxlength="300" rows="3" aria-describedby="obs-contador" placeholder="Ex.: deixar com o porteiro"></textarea>
               <p class="res-contador" id="obs-contador">0/300</p>
             </div>
-            <div class="res-campo">
-              <label class="res-check" for="seguro"><input type="checkbox" id="seguro"> Adicionar seguro ao envio (30% do valor do frete)</label>
-            </div>
 
             <button type="submit" class="btn btn-ghost" id="calcular-frete">Calcular frete</button>
             <p class="campo-erro" id="frete-erro" role="alert"></p>
@@ -146,7 +143,6 @@
 
           <div class="res-linha"><span id="res-subtotal-rotulo">Subtotal</span><span id="res-subtotal"></span></div>
           <div class="res-linha" id="res-frete-linha"><span>Frete</span><span id="res-frete">—</span></div>
-          <div class="res-linha" id="res-seguro-linha" hidden><span>Seguro (30% do frete)</span><span id="res-seguro"></span></div>
           <div class="res-linha" id="res-prazo-linha"><span>Prazo estimado</span><span id="res-prazo">—</span></div>
           <div class="res-linha res-total"><span>Total</span><span id="res-total">—</span></div>
           <p class="res-nota">O frete é calculado pelo CEP de entrega e pelos itens do carrinho.</p>
