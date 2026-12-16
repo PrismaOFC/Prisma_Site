@@ -1,0 +1,69 @@
+// Testes da lógica pura de "criar-pagamento" (sem rede). Rodar: node --experimental-strip-types tests/pagamento.test.mjs
+import assert from 'node:assert/strict';
+import { validarPagamento, descontoPix, emReais, valores, montarItens, montarOrder } from '../supabase/functions/_shared/pagamento.ts';
+
+let falhas = 0, total = 0;
+function teste(nome, fn) { total++; try { fn(); console.log('ok   ' + nome); } catch (e) { falhas++; console.log('FALHOU ' + nome + '\n   ' + e.message); } }
+
+const ORC = {
+  itens: [
+    { id: 'suporte-para-celular', nome: 'Suporte para Celular', preco_centavos: 3990, quantidade: 2, total_centavos: 7980 },
+    { id: 'gancho-multiuso', nome: 'Gancho Multiuso', preco_centavos: 2990, quantidade: 1, total_centavos: 2990 },
+  ],
+  subtotal_centavos: 10970,
+  frete: { id: '3', nome: 'SEDEX', empresa: 'Correios', prazoMin: 2, prazoMax: 3, teste: false, preco_centavos: 1555, frete_alterado: false },
+  total_centavos: 12525, calculado_em: '2026-12-16T00:00:00.000Z',
+};
+const soma = (itens) => itens.reduce((t, i) => t + Math.round(Number(i.unit_price) * 100) * i.quantity, 0);
+
+teste('descontoPix: 5% arredondado ao centavo', () => {
+  assert.equal(descontoPix(10970), 549);   // 548,5 → 549
+  assert.equal(descontoPix(3990), 200);    // 199,5 → 200
+  assert.equal(descontoPix(1), 0);
+});
+teste('emReais: texto com 2 casas', () => {
+  assert.equal(emReais(4990), '49.90'); assert.equal(emReais(5), '0.05'); assert.equal(emReais(100), '1.00');
+});
+teste('valores: cartão sem desconto; Pix abate 5% só dos produtos', () => {
+  assert.deepEqual(valores(ORC, 'cartao'), { subtotal: 10970, frete: 1555, desconto: 0, total: 12525 });
+  assert.deepEqual(valores(ORC, 'pix'), { subtotal: 10970, frete: 1555, desconto: 549, total: 11976 });
+});
+teste('itens: a soma bate com o total em cartão e em Pix', () => {
+  for (const m of ['cartao', 'pix']) {
+    const v = valores(ORC, m);
+    assert.equal(soma(montarItens(ORC, m, v.total)), v.total, m);
+  }
+});
+teste('montarOrder cartão: 6x, 2x sem juros, sem Pix/boleto, e-mail e referência', () => {
+  const o = montarOrder(ORC, 'cartao', '11111111-2222-3333-4444-555555555555', 'a@b.com', 'https://x.test/S/');
+  assert.equal(o.type, 'online'); assert.equal(o.processing_mode, 'manual'); assert.equal(o.capture_mode, 'automatic_async');
+  assert.equal(o.total_amount, '125.25'); assert.equal(o.external_reference, '11111111-2222-3333-4444-555555555555');
+  assert.deepEqual(o.payer, { email: 'a@b.com' });
+  assert.equal(o.config.payment_method.max_installments, 6);
+  assert.deepEqual(o.config.payment_method.installments.interest_free, { type: 'range', values: [1, 2] });
+  assert.ok(o.config.payment_method.not_allowed_types.includes('bank_transfer'));
+  assert.equal(o.config.online.success_url, 'https://x.test/S/pedido.html?pedido=11111111-2222-3333-4444-555555555555');
+  assert.equal(o.config.online.auto_return, 'approved');
+});
+teste('montarOrder Pix: total com desconto, sem cartão, sem parcelas', () => {
+  const o = montarOrder(ORC, 'pix', 'p1', 'a@b.com');
+  assert.equal(o.total_amount, '119.76');
+  assert.ok(o.config.payment_method.not_allowed_types.includes('credit_card'));
+  assert.equal(o.config.payment_method.max_installments, undefined);
+  assert.equal(o.items.length, 1);
+});
+teste('external_reference cabe no limite do Mercado Pago (uuid: 36, só letras/números/hífen)', () => {
+  const o = montarOrder(ORC, 'pix', crypto.randomUUID(), 'a@b.com');
+  assert.match(o.external_reference, /^[A-Za-z0-9_-]{1,64}$/);
+});
+teste('validarPagamento: exige método pix|cartao e as regras do orçamento', () => {
+  const base = { cep: '01001-000', itens: [{ id: 'a', quantidade: 1 }], opcao: { id: '1', preco_centavos: 1000 } };
+  assert.equal(validarPagamento({ ...base, metodo: 'pix' }).ok, true);
+  assert.equal(validarPagamento({ ...base, metodo: 'cartao' }).metodo, 'cartao');
+  for (const m of [undefined, 'boleto', 'PIX', 1, null]) assert.equal(validarPagamento({ ...base, metodo: m }).ok, false, String(m));
+  assert.equal(validarPagamento({ ...base, metodo: 'pix', opcao: { id: '1', preco_centavos: -1 } }).ok, false);
+  assert.equal(validarPagamento('x').ok, false);
+});
+
+console.log(`\n${total - falhas}/${total} ok, falhas: ${falhas}`);
+process.exit(falhas ? 1 : 0);
