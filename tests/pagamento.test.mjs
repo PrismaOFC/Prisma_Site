@@ -1,6 +1,6 @@
 // Testes da lógica pura de "criar-pagamento" (sem rede). Rodar: node --experimental-strip-types tests/pagamento.test.mjs
 import assert from 'node:assert/strict';
-import { variantesDeParcelas, validarEntrega, validarPagamento, descontoPix, emReais, valores, montarItens, montarOrder } from '../supabase/functions/_shared/pagamento.ts';
+import { validarEntrega, validarPagamento, descontoPix, emReais, valores, montarItens, montarOrder } from '../supabase/functions/_shared/pagamento.ts';
 
 let falhas = 0, total = 0;
 function teste(nome, fn) { total++; try { fn(); console.log('ok   ' + nome); } catch (e) { falhas++; console.log('FALHOU ' + nome + '\n   ' + e.message); } }
@@ -34,14 +34,13 @@ teste('itens: a soma bate com o total em cartão e em Pix', () => {
     assert.equal(soma(montarItens(ORC, m, v.total)), v.total, m);
   }
 });
-teste('montarOrder cartão: 6x, 2x sem juros, sem Pix/boleto, e-mail e referência', () => {
+teste('montarOrder cartão: até 6x, sem interest_free (o MP recusa), sem Pix/boleto, e-mail e referência', () => {
   const o = montarOrder(ORC, 'cartao', '11111111-2222-3333-4444-555555555555', 'a@b.com', 'https://x.test/S/');
   assert.equal(o.type, 'online'); assert.equal(o.processing_mode, 'manual'); assert.equal(o.capture_mode, 'automatic_async');
   assert.equal(o.total_amount, '125.25'); assert.equal(o.external_reference, '11111111-2222-3333-4444-555555555555');
   assert.deepEqual(o.payer, { email: 'a@b.com' });
   assert.equal(o.config.payment_method.max_installments, 6);
-  assert.deepEqual(o.config.payment_method.installments.interest_free, { type: 'range', values: [1, 2] });
-  
+  assert.equal('installments' in o.config.payment_method, false);
   assert.ok(o.config.payment_method.not_allowed_types.includes('bank_transfer'));
   assert.equal(o.config.online.success_url, 'https://x.test/S/pedido.html?pedido=11111111-2222-3333-4444-555555555555');
   assert.equal(o.config.online.auto_return, 'approved');
@@ -64,14 +63,6 @@ teste('validarEntrega: aceita endereço completo e S/N; recusa campos fora da re
   for (const x of [null, 'x', { ...ENTREGA, cidade: '' }, { ...ENTREGA, uf: 'sp' }, { ...ENTREGA, numero: '' }, { ...ENTREGA, numero: ' 1' },
     { ...ENTREGA, numero: 'a'.repeat(11) }, { ...ENTREGA, complemento: 'x'.repeat(61) }, { ...ENTREGA, observacoes: 'x'.repeat(301) },
     { ...ENTREGA, bairro: 'a\u0000b' }, { ...ENTREGA, logradouro: 5 }]) assert.equal(validarEntrega(x), null, JSON.stringify(x));
-});
-teste('variantesDeParcelas: cartão tem 3 tentativas; Pix só uma', () => {
-  const v = variantesDeParcelas(montarOrder(ORC, 'cartao', crypto.randomUUID(), 'a@b.com'));
-  assert.equal(v.length, 3);
-  assert.deepEqual(v[1].config.payment_method.installments, { interest_free: { type: 'list', values: [2] } });
-  assert.equal('installments' in v[2].config.payment_method, false);
-  assert.equal(v[2].config.payment_method.max_installments, 6);
-  assert.equal(variantesDeParcelas(montarOrder(ORC, 'pix', crypto.randomUUID(), 'a@b.com')).length, 1);
 });
 teste('validarPagamento: exige método pix|cartao e as regras do orçamento', () => {
   const base = { cep: '01001-000', itens: [{ id: 'a', quantidade: 1 }], opcao: { id: '1', preco_centavos: 1000 }, entrega: ENTREGA };
