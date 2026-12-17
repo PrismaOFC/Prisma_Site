@@ -98,7 +98,7 @@ Deno.serve(async (req) => {
     });
   } catch (e) { console.error("criar-pagamento: Mercado Pago:", e instanceof Error ? e.name : "erro"); }
   const ordem = mp?.ok ? await mp.json().catch(() => null) : null;
-  if (mp && !mp.ok) console.error(`criar-pagamento: Mercado Pago HTTP ${mp.status}`);
+  if (mp && !mp.ok) console.error(`criar-pagamento: Mercado Pago HTTP ${mp.status}`, (await mp.text().catch(() => "")).slice(0, 600));   // erro de validação do MP (campos), sem dados pessoais
   if (!ordem || typeof ordem.id !== "string" || typeof ordem.checkout_url !== "string" || !ordem.checkout_url.startsWith("https://")) {
     await banco(`/rest/v1/pedidos?id=eq.${pedidoId}`, { method: "PATCH", headers: hs, body: JSON.stringify({ status: "cancelado", atualizado: new Date().toISOString() }) });
     return responde(502, { erro: "pagamento_recusado", mensagem: MSG_INDISPONIVEL });
