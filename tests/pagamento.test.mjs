@@ -41,6 +41,7 @@ teste('montarOrder cartão: 6x, 2x sem juros, sem Pix/boleto, e-mail e referênc
   assert.deepEqual(o.payer, { email: 'a@b.com' });
   assert.equal(o.config.payment_method.max_installments, 6);
   assert.deepEqual(o.config.payment_method.installments.interest_free, { type: 'range', values: [1, 2] });
+  assert.deepEqual(o.config.payment_method.installments.available, { type: 'all' });
   assert.ok(o.config.payment_method.not_allowed_types.includes('bank_transfer'));
   assert.equal(o.config.online.success_url, 'https://x.test/S/pedido.html?pedido=11111111-2222-3333-4444-555555555555');
   assert.equal(o.config.online.auto_return, 'approved');
