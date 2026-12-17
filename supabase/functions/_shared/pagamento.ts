@@ -12,14 +12,33 @@ export const MAX_PARCELAS = 6;                 // até 2x sem juros; de 3x a 6x 
 export const PARCELAS_SEM_JUROS = 2;
 
 export type Metodo = "pix" | "cartao";
-export type PedidoPagamento = PedidoOrcamento & { metodo: Metodo };
+export type Entrega = { logradouro: string; bairro: string; cidade: string; uf: string; numero: string; complemento: string; observacoes: string };
+export type PedidoPagamento = PedidoOrcamento & { metodo: Metodo; entrega: Entrega };
+
+// Mesmas regras da tela do carrinho; texto livre sem caracteres de controle (só quebra de linha nas observações).
+const SEM_CONTROLE = /^[^\u0000-\u0008\u000b-\u001f\u007f]*$/;
+const NUMERO = /^[A-Za-z0-9\-\/ ]{1,10}$/;
+const texto = (v: unknown, min: number, max: number): v is string =>
+  typeof v === "string" && v.length >= min && v.length <= max && SEM_CONTROLE.test(v);
+
+export function validarEntrega(e: unknown): Entrega | null {
+  if (!ehObjeto(e)) return null;
+  const sn = e.semNumero === true;
+  if (!texto(e.logradouro, 0, 120) || !texto(e.bairro, 0, 120) || !texto(e.cidade, 1, 80)) return null;
+  if (typeof e.uf !== "string" || !/^[A-Z]{2}$/.test(e.uf)) return null;
+  if (!texto(e.complemento, 0, 60) || !texto(e.observacoes, 0, 300)) return null;
+  if (!sn && !(texto(e.numero, 1, 10) && NUMERO.test(e.numero) && e.numero === e.numero.trim())) return null;
+  return { logradouro: e.logradouro, bairro: e.bairro, cidade: e.cidade, uf: e.uf, numero: sn ? "S/N" : (e.numero as string), complemento: e.complemento, observacoes: e.observacoes };
+}
 
 export function validarPagamento(corpo: unknown): PedidoPagamento | { ok: false; erro: string } {
   const v = validarOrcamento(corpo);
   if (!v.ok) return v;
-  const m = ehObjeto(corpo) ? corpo.metodo : undefined;
-  if (m !== "pix" && m !== "cartao") return { ok: false, erro: "Escolha Pix ou cartão." };
-  return { ...v, metodo: m };
+  const c = ehObjeto(corpo) ? corpo : {};
+  if (c.metodo !== "pix" && c.metodo !== "cartao") return { ok: false, erro: "Escolha Pix ou cartão." };
+  const entrega = validarEntrega(c.entrega);
+  if (!entrega) return { ok: false, erro: "Endereço de entrega inválido." };
+  return { ...v, metodo: c.metodo, entrega };
 }
 
 export const descontoPix = (subtotalCentavos: number): number => Math.round(subtotalCentavos * DESCONTO_PIX_PERCENTUAL / 100);

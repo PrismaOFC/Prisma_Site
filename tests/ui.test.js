@@ -1572,10 +1572,11 @@ async function pagar(b, resposta, metodo = 'pix') {
   await p.click('#pag-pagar');
   return { p, corpos };
 }
-teste('pagamento: pagar com Pix manda só cep, frete, itens e método, e abre o link do Mercado Pago', async b => {
+teste('pagamento: pagar com Pix manda só cep, frete, itens, método e endereço, e abre o link do Mercado Pago', async b => {
   const { p, corpos } = await pagar(b, { status: 200, contentType: 'application/json', body: JSON.stringify({ pedido: UUID_PED, total_centavos: 29671, checkout_url: 'https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORD1' }) });
   await p.waitForURL(/mercadopago\.com\.br\/checkout/);
-  confere(JSON.stringify(corpos[0]) === JSON.stringify({ cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], metodo: 'pix' }), 'corpo: ' + JSON.stringify(corpos[0]));
+  confere(JSON.stringify(corpos[0]) === JSON.stringify({ cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], metodo: 'pix',
+    entrega: { logradouro: 'Rua I', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', numero: '99', semNumero: false, complemento: 'Sala 01', observacoes: 'Deixar com o porteiro' } }), 'corpo: ' + JSON.stringify(corpos[0]));
 });
 teste('pagamento: link de fora do Mercado Pago, 409, 502 e rede caída mostram erro e não saem da página', async b => {
   for (const [resposta, trecho] of [

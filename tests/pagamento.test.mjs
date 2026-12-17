@@ -1,6 +1,6 @@
 // Testes da lógica pura de "criar-pagamento" (sem rede). Rodar: node --experimental-strip-types tests/pagamento.test.mjs
 import assert from 'node:assert/strict';
-import { validarPagamento, descontoPix, emReais, valores, montarItens, montarOrder } from '../supabase/functions/_shared/pagamento.ts';
+import { validarEntrega, validarPagamento, descontoPix, emReais, valores, montarItens, montarOrder } from '../supabase/functions/_shared/pagamento.ts';
 
 let falhas = 0, total = 0;
 function teste(nome, fn) { total++; try { fn(); console.log('ok   ' + nome); } catch (e) { falhas++; console.log('FALHOU ' + nome + '\n   ' + e.message); } }
@@ -56,12 +56,21 @@ teste('external_reference cabe no limite do Mercado Pago (uuid: 36, só letras/n
   const o = montarOrder(ORC, 'pix', crypto.randomUUID(), 'a@b.com');
   assert.match(o.external_reference, /^[A-Za-z0-9_-]{1,64}$/);
 });
+const ENTREGA = { logradouro: 'Praça da Sé', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP', numero: '10', semNumero: false, complemento: 'ap 2', observacoes: 'portaria\n24h' };
+teste('validarEntrega: aceita endereço completo e S/N; recusa campos fora da regra', () => {
+  assert.equal(validarEntrega(ENTREGA).numero, '10');
+  assert.equal(validarEntrega({ ...ENTREGA, semNumero: true, numero: '' }).numero, 'S/N');
+  for (const x of [null, 'x', { ...ENTREGA, cidade: '' }, { ...ENTREGA, uf: 'sp' }, { ...ENTREGA, numero: '' }, { ...ENTREGA, numero: ' 1' },
+    { ...ENTREGA, numero: 'a'.repeat(11) }, { ...ENTREGA, complemento: 'x'.repeat(61) }, { ...ENTREGA, observacoes: 'x'.repeat(301) },
+    { ...ENTREGA, bairro: 'a\u0000b' }, { ...ENTREGA, logradouro: 5 }]) assert.equal(validarEntrega(x), null, JSON.stringify(x));
+});
 teste('validarPagamento: exige método pix|cartao e as regras do orçamento', () => {
-  const base = { cep: '01001-000', itens: [{ id: 'a', quantidade: 1 }], opcao: { id: '1', preco_centavos: 1000 } };
+  const base = { cep: '01001-000', itens: [{ id: 'a', quantidade: 1 }], opcao: { id: '1', preco_centavos: 1000 }, entrega: ENTREGA };
   assert.equal(validarPagamento({ ...base, metodo: 'pix' }).ok, true);
   assert.equal(validarPagamento({ ...base, metodo: 'cartao' }).metodo, 'cartao');
   for (const m of [undefined, 'boleto', 'PIX', 1, null]) assert.equal(validarPagamento({ ...base, metodo: m }).ok, false, String(m));
   assert.equal(validarPagamento({ ...base, metodo: 'pix', opcao: { id: '1', preco_centavos: -1 } }).ok, false);
+  assert.equal(validarPagamento({ ...base, metodo: 'pix', entrega: undefined }).ok, false);
   assert.equal(validarPagamento('x').ok, false);
 });
 

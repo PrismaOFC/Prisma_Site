@@ -122,7 +122,8 @@
         r = await fetch(URL_PAGAR, { method: 'POST', signal: ctl.signal,
           headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave, Authorization: 'Bearer ' + data.session.access_token },
           body: JSON.stringify({ cep: atual.cep, opcao: { id: atual.opcao.id, preco_centavos: atual.opcao.preco_centavos },
-            itens: atual.itens.map(i => ({ id: i.id, quantidade: i.quantidade })), metodo: metodo() }) });
+            itens: atual.itens.map(i => ({ id: i.id, quantidade: i.quantidade })), metodo: metodo(),
+            entrega: { ...atual.endereco, numero: atual.numero, semNumero: atual.semNumero, complemento: atual.complemento, observacoes: atual.observacoes } }) });
       } finally { clearTimeout(t); }
       let d = null;
       try { d = await r.json(); } catch { /* corpo ilegível */ }

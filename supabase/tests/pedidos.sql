@@ -4,17 +4,17 @@ insert into auth.users (id, instance_id, aud, role, email, encrypted_password, e
 values
  ('00000000-0000-0000-0000-0000000da001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','ped_a@prisma.test','x',now(),'{"nome":"Ped A","usuario":"ped_a"}',now(),now()),
  ('00000000-0000-0000-0000-0000000db002','00000000-0000-0000-0000-000000000000','authenticated','authenticated','ped_b@prisma.test','x',now(),'{"nome":"Ped B","usuario":"ped_b"}',now(),now());
-insert into public.pedidos (usuario, itens, cep, frete, subtotal_centavos, frete_centavos, desconto_centavos, total_centavos) values
- ('00000000-0000-0000-0000-0000000da001','[]','01001000','{}',10000,1500,500,11000),
- ('00000000-0000-0000-0000-0000000db002','[]','01001000','{}',5000,1000,0,6000);
+insert into public.pedidos (usuario, itens, cep, frete, subtotal_centavos, frete_centavos, desconto_centavos, total_centavos, entrega) values
+ ('00000000-0000-0000-0000-0000000da001','[]','01001000','{}',10000,1500,500,11000,'{"cidade":"São Paulo"}'),
+ ('00000000-0000-0000-0000-0000000db002','[]','01001000','{}',5000,1000,0,6000,'{"cidade":"São Paulo"}');
 
 -- total que não bate com as parcelas é recusado
 do $$ begin
-  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, total_centavos)
-    values ('[]','01001000','{}',1000,100,999); raise exception 'FALHOU: aceitou total errado';
+  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, total_centavos, entrega)
+    values ('[]','01001000','{}',1000,100,999,'{"cidade":"São Paulo"}'); raise exception 'FALHOU: aceitou total errado';
   exception when check_violation then null; end;
-  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, total_centavos, status)
-    values ('[]','01001000','{}',1000,100,1100,'inventado'); raise exception 'FALHOU: aceitou status inválido';
+  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, total_centavos, status, entrega)
+    values ('[]','01001000','{}',1000,100,1100,'inventado','{"cidade":"São Paulo"}'); raise exception 'FALHOU: aceitou status inválido';
   exception when check_violation then null; end;
 end $$;
 
@@ -35,8 +35,8 @@ do $$ declare n int; begin
   if n <> 1 then raise exception 'FALHOU: A deveria ver 1 pedido, vê %', n; end if;
   begin update public.pedidos set status = 'pago'; raise exception 'FALHOU: authenticated atualizou';
   exception when insufficient_privilege then null; end;
-  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, total_centavos)
-    values ('[]','01001000','{}',1000,100,1100); raise exception 'FALHOU: authenticated inseriu';
+  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, total_centavos, entrega)
+    values ('[]','01001000','{}',1000,100,1100,'{"cidade":"São Paulo"}'); raise exception 'FALHOU: authenticated inseriu';
   exception when insufficient_privilege then null; end;
   begin perform 1 from public.pedido_eventos; raise exception 'FALHOU: authenticated leu eventos';
   exception when insufficient_privilege then null; end;

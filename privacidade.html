@@ -76,8 +76,8 @@
 <h3>Ao comprar</h3>
 <ul>
   <li><strong>Carrinho:</strong> quem está logado tem os itens (produto e quantidade) guardados na conta; quem não está logado tem o carrinho só neste navegador.</li>
-  <li><strong>Entrega:</strong> CEP, número, complemento e observações que você informa no carrinho é <strong>guardado apenas na aba do navegador</strong> (sessionStorage) até o pedido ser concluído; <strong>não vai para o nosso banco de dados</strong> nesta fase do site. Some ao fechar a aba ou ao sair da conta. O CEP, porém, também é enviado ao ViaCEP e à cotação de frete (veja a seção 4).</li>
-  <li><strong>Pedido e pagamento:</strong> ao pagar, guardamos no nosso banco de dados o pedido (itens, valores, CEP, opção de frete e situação do pagamento), ligado à sua conta. O pagamento é feito no <strong>Mercado Pago</strong>: os dados do cartão ou do Pix são digitados lá e <strong>nós não os vemos nem guardamos</strong>; recebemos apenas a confirmação do pagamento.</li>
+  <li><strong>Entrega:</strong> CEP, número, complemento e observações que você informa no carrinho é <strong>guardado na aba do navegador</strong> (sessionStorage) enquanto você monta o pedido; some ao fechar a aba ou ao sair da conta. Ao clicar em pagar, o endereço de entrega vai junto com o pedido para o nosso banco de dados (veja abaixo). O CEP, porém, também é enviado ao ViaCEP e à cotação de frete (veja a seção 4).</li>
+  <li><strong>Pedido e pagamento:</strong> ao pagar, guardamos no nosso banco de dados o pedido (itens, valores, endereço de entrega com número, complemento e observações, opção de frete e situação do pagamento), ligado à sua conta. O pagamento é feito no <strong>Mercado Pago</strong>: os dados do cartão ou do Pix são digitados lá e <strong>nós não os vemos nem guardamos</strong>; recebemos apenas a confirmação do pagamento.</li>
 </ul>
 <h3>Ao navegar</h3>
 <ul>
@@ -93,7 +93,7 @@
     <tr><td data-rotulo="Finalidade">Criar e manter sua conta, confirmar o e-mail e recuperar a senha</td><td data-rotulo="Dados">Nome, usuário, e-mail, senha</td><td data-rotulo="Base legal">Execução de contrato ou de procedimentos preliminares (inciso V)</td></tr>
     <tr><td data-rotulo="Finalidade">Guardar o carrinho na sua conta</td><td data-rotulo="Dados">Produtos e quantidades</td><td data-rotulo="Base legal">Execução de contrato (inciso V)</td></tr>
     <tr><td data-rotulo="Finalidade">Calcular frete e prazo, e montar o pedido</td><td data-rotulo="Dados">CEP, número, complemento, observações, itens</td><td data-rotulo="Base legal">Execução de contrato ou de procedimentos preliminares (inciso V)</td></tr>
-    <tr><td data-rotulo="Finalidade">Receber o pagamento e registrar o pedido</td><td data-rotulo="Dados">Itens, valores, CEP, frete, situação do pagamento, e-mail (enviado ao Mercado Pago)</td><td data-rotulo="Base legal">Execução de contrato (inciso V)</td></tr>
+    <tr><td data-rotulo="Finalidade">Receber o pagamento e registrar o pedido</td><td data-rotulo="Dados">Itens, valores, endereço de entrega, frete, situação do pagamento, e-mail (enviado ao Mercado Pago)</td><td data-rotulo="Base legal">Execução de contrato (inciso V)</td></tr>
     <tr><td data-rotulo="Finalidade">Proteger o login contra abuso e robôs</td><td data-rotulo="Dados">Tentativas de login, token do CAPTCHA</td><td data-rotulo="Base legal">Legítimo interesse (inciso IX) na segurança do serviço</td></tr>
     <tr><td data-rotulo="Finalidade">Atender você pelo WhatsApp ou e-mail</td><td data-rotulo="Dados">O que você mandar na conversa</td><td data-rotulo="Base legal">Atendimento a pedido seu (inciso V) e legítimo interesse (inciso IX)</td></tr>
     <tr><td data-rotulo="Finalidade">Cumprir obrigações legais (por exemplo, fiscais, quando houver vendas)</td><td data-rotulo="Dados">Os necessários para a obrigação</td><td data-rotulo="Base legal">Obrigação legal ou regulatória (inciso II)</td></tr>
@@ -122,7 +122,7 @@
 <ul>
   <li><strong>Dados da conta e carrinho:</strong> enquanto a conta existir, ou até você pedir a exclusão.</li>
   <li><strong>Tentativas de login que falharam:</strong> até o próximo login bem-sucedido ou, no máximo, 1 dia.</li>
-  <li><strong>Endereço de entrega e observações:</strong> só na aba do seu navegador, até você fechá-la ou sair da conta.</li>
+  <li><strong>Endereço de entrega e observações:</strong> na aba do seu navegador até você fechá-la ou sair da conta; quando você paga, uma cópia fica no pedido (veja "Pedidos" abaixo).</li>
   <li><strong>Pedidos:</strong> guardados pelo tempo exigido por lei para registros de venda. Se você excluir a conta, o pedido continua guardado, mas deixa de estar ligado a você.</li>
   <li><strong>Dados que a lei nos obrigue a manter:</strong> pelo tempo necessário para cumprir a obrigação legal.</li>
 </ul>

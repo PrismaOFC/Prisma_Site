@@ -469,6 +469,6 @@ Use uma janela anônima e o celular também.
 **Falta antes de cobrar de verdade:**
 1. Registrar no painel do Mercado Pago (aplicação PRISMA Loja, ambiente Teste > Configuração de webhooks) a URL `https://tulvfysmknfffsivxhty.supabase.co/functions/v1/webhook-pagamento`, tópico **Order**, e criar o secret `MP_WEBHOOK_SECRET`.
 2. Teste ponta a ponta no sandbox (conta compradora de teste, cartão de teste APRO, Pix de teste): nunca rodou contra a API real. Conferir os ids de tipo bloqueados em `_shared/pagamento.ts` (`bank_transfer` = Pix; marcado com `shortcut:`) e o formato real da order devolvida.
-3. **Endereço de entrega não é gravado no banco** (fica só na aba, `sessionStorage`): um pedido pago não tem para onde ir. Precisa de migração (coluna `entrega`) e de `criar-pagamento` aceitar e validar o endereço. Decidir também a política de privacidade correspondente.
+3. **Endereço de entrega**: migração `0010_pedidos_entrega` (coluna `entrega jsonb not null`) e `criar-pagamento` com `validarEntrega` escritas e testadas no repositório, **ainda não aplicada/publicada** (aguarda OK). Depois de publicar, o campo vai no corpo da chamada; privacidade já atualizada.
 4. Credenciais de produção, definir o recebimento em 30 dias (3,99%), um pagamento pequeno real e reembolso de teste. Trocar `MP_ACCESS_TOKEN` e recriar o webhook em Produção.
 5. Pedido `aguardando` que nunca é pago hoje não expira sozinho no banco (a order expira em 24 h no Mercado Pago, mas nada atualiza a linha); decidir se vale um job de limpeza.

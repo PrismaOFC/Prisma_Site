@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
   const ins = await banco("/rest/v1/pedidos", {
     method: "POST", headers: { ...hs, "Prefer": "return=representation" },
     body: JSON.stringify({
-      usuario: p.id, itens: o.itens, cep: v.cep,
+      usuario: p.id, itens: o.itens, cep: v.cep, entrega: v.entrega,
       frete: { id: o.frete.id, nome: o.frete.nome, empresa: o.frete.empresa, prazoMin: o.frete.prazoMin, prazoMax: o.frete.prazoMax },
       subtotal_centavos: val.subtotal, frete_centavos: val.frete, desconto_centavos: val.desconto, total_centavos: val.total, metodo: v.metodo,
     }),
