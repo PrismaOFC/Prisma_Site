@@ -7,3 +7,9 @@ verify_jwt = false   # cotação pública: visitante sem login também calcula
 
 [functions.orcamento]
 verify_jwt = true    # só quem está logado
+
+[functions.criar-pagamento]
+verify_jwt = true    # só quem está logado
+
+[functions.webhook-pagamento]
+verify_jwt = false   # chamada pelo Mercado Pago; a segurança é a assinatura x-signature

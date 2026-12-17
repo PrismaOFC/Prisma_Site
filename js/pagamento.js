@@ -1,8 +1,9 @@
 /* =====================================================================
-   PRISMA — Pagamento fictício (pagamento.html)
-   Lê o pedido de teste guardado por carrinho-pagina.js em
-   sessionStorage['prisma-pedido-<código>'] e mostra o resumo e um link
-   de pagamento de teste. Nenhum valor é cobrado.
+   PRISMA — Pagamento (pagamento.html)
+   Lê o pedido guardado por carrinho-pagina.js em sessionStorage['prisma-pedido-<código>'],
+   mostra o resumo e deixa escolher Pix ou cartão. Ao pagar, chama a Edge Function
+   "criar-pagamento", que RECALCULA tudo no servidor (o valor aqui é só para mostrar) e devolve
+   o link do Mercado Pago. O pedido só vira "pago" pelo webhook; pedido.html mostra o resultado.
    O snapshot (versao 2) traz os valores em CENTAVOS inteiros devolvidos pela função
    "orcamento" do servidor, além de endereço, número, complemento, observações, opção de
    frete e prazo. Tudo é validado antes de mostrar (inteiros, itens somam o subtotal,
@@ -14,6 +15,9 @@
   const CAT = window.PRISMA_CATALOGO;
   const $ = id => document.getElementById(id);
   const brlC = c => CAT.formatarPreco(c / 100);   // centavos → "R$ 0,00"
+  const URL_PAGAR = `${window.PRISMA_SUPABASE.url}/functions/v1/criar-pagamento`;
+  const DESCONTO_PIX = 5;   // % sobre os produtos; mesmo valor da função (só para mostrar)
+  const MSG_FALHA = 'Não foi possível iniciar o pagamento agora. Tente de novo em instantes.';
 
   function mostrar(qual) {
     $('pag-carregando').hidden = true;
@@ -83,22 +87,53 @@
     $('pag-entrega-metodo').lastElementChild.textContent = `${p.opcao.empresa} ${p.opcao.nome}`.trim();
     $('pag-entrega-prazo').lastElementChild.textContent = p.prazo;
     opcional('pag-entrega-obs', p.observacoes);
-    $('pag-link').value = location.href;
+    atual = p; totais();
     mostrar('ok');
   }
 
-  // ---------- link de teste ----------
-  $('pag-copiar').addEventListener('click', async () => {
-    const campo = $('pag-link');
+  // ---------- escolha do método e pagamento ----------
+  let atual = null;
+  const descontoPix = p => Math.round(p.subtotal_centavos * DESCONTO_PIX / 100);
+  const metodo = () => document.querySelector('input[name="metodo"]:checked').value;
+  function totais() {
+    const d = descontoPix(atual), pix = metodo() === 'pix';
+    $('pag-desconto').hidden = !pix;
+    $('pag-desconto').lastElementChild.textContent = '− ' + brlC(d);
+    $('pag-total').lastElementChild.textContent = brlC(atual.total_centavos - (pix ? d : 0));
+    $('pag-total-pix').textContent = 'Total ' + brlC(atual.total_centavos - d);
+    $('pag-total-cartao').textContent = 'Total ' + brlC(atual.total_centavos);
+  }
+  document.querySelectorAll('input[name="metodo"]').forEach(r => r.addEventListener('change', () => atual && totais()));
+
+  // Só aceita levar a pessoa a um endereço https do Mercado Pago.
+  const linkValido = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)mercadopago\.com(\.br)?$/.test(x.hostname); } catch { return false; } };
+
+  $('pag-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const botao = $('pag-pagar'), erro = $('pag-erro');
+    if (!atual || botao.disabled) return;
+    botao.disabled = true; erro.textContent = '';
     try {
-      await navigator.clipboard.writeText(campo.value);
-      window.toast('Link copiado.', 'sucesso');
-    } catch {
-      campo.focus(); campo.select();   // sem permissão: deixa o texto selecionado para copiar à mão
-      window.toast('Não foi possível copiar sozinho. O link está selecionado: use Ctrl+C.', 'info');
-    }
+      const { data } = await window.sb.auth.getSession();
+      if (!data || !data.session) { location.assign('login.html?volta=carrinho.html'); return; }
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
+      let r;
+      try {
+        r = await fetch(URL_PAGAR, { method: 'POST', signal: ctl.signal,
+          headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave, Authorization: 'Bearer ' + data.session.access_token },
+          body: JSON.stringify({ cep: atual.cep, opcao: { id: atual.opcao.id, preco_centavos: atual.opcao.preco_centavos },
+            itens: atual.itens.map(i => ({ id: i.id, quantidade: i.quantidade })), metodo: metodo(),
+            entrega: { ...atual.endereco, numero: atual.numero, semNumero: atual.semNumero, complemento: atual.complemento, observacoes: atual.observacoes } }) });
+      } finally { clearTimeout(t); }
+      let d = null;
+      try { d = await r.json(); } catch { /* corpo ilegível */ }
+      if (r.status === 401) { location.assign('login.html?volta=carrinho.html'); return; }
+      if (r.status === 409) { erro.textContent = 'Seu carrinho ou o frete mudou. Volte ao carrinho, confira e tente de novo.'; }
+      else if (r.status === 200 && d && /^[0-9a-f-]{36}$/.test(d.pedido) && linkValido(d.checkout_url)) { location.assign(d.checkout_url); return; }
+      else erro.textContent = MSG_FALHA;
+    } catch { erro.textContent = MSG_FALHA; }
+    botao.disabled = false;
   });
-  $('pag-link').addEventListener('focus', e => e.target.select());
 
   async function iniciar() {
     let sessao = null;

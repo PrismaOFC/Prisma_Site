@@ -69,9 +69,9 @@ Legenda: **Pronto** = funciona e foi testado de ponta a ponta ou no serviço rea
 | Carrinho por usuário (visitante no navegador, logado na conta; soma ao entrar) | Pronto | Limites: 10 un. por produto, 50 produtos diferentes |
 | Endereço pelo CEP (ViaCEP), número / "Sem número", complemento, observações | Só simulação nos testes automáticos | O ViaCEP real foi consultado na pesquisa; no site publicado **não verificado** (branch sem merge) |
 | Frete (Edge Function `frete`) | No ar, **sem token do Melhor Envio** | Responde 503 e o site mostra **"Frete de teste" R$ 50,00** com o aviso "Cotação real indisponível no momento — valor de teste". **Nada foi testado contra a API real do Melhor Envio** |
-| Seguro embutido no frete (sem opção no carrinho) | Regra nova pronta no repositório, **não publicada** | O frete mostrado e cobrado = preço do Melhor Envio **+ 30%** (`embutirSeguro` em `_shared/cotacao.ts`, aplicado em `interpretarResposta`); não existe mais caixa/linha de seguro nem `seguro_centavos`. A cotação segue com `insurance_value` 0 e a `orcamento` recota pela mesma conta. O frete de teste (sem token) não leva o acréscimo. **Republicar `frete` e `orcamento` juntas** (só uma delas gera `frete_mudou` em loop). Testado só com simulação |
+| Seguro embutido no frete (sem opção no carrinho) | **Publicada** (frete v9, orcamento v7) | O frete mostrado e cobrado = preço do Melhor Envio **+ 30%** (`embutirSeguro` em `_shared/cotacao.ts`, aplicado em `interpretarResposta`); não existe mais caixa/linha de seguro nem `seguro_centavos`. A cotação segue com `insurance_value` 0 e a `orcamento` recota pela mesma conta. O frete de teste (sem token) não leva o acréscimo. As duas funções foram republicadas juntas (só uma delas geraria `frete_mudou` em loop). Cotação real conferida (frete responde 200; orcamento sem login → 401); fluxo logado ainda não testado |
 | Prazo de entrega | Só exemplo | "7 dias úteis (exemplo)" no frete de teste e em Trocas e entregas (não aparece no rodapé); com cotação real usa o prazo devolvido |
-| Pagamento | Fictício | `pagamento.html` mostra resumo (valores do orçamento do servidor, em centavos), entrega e um link de teste. Nenhum valor é cobrado |
+| Pagamento | Mercado Pago (Checkout Pro, API de Orders), **só em sandbox** | `pagamento.html` mostra o resumo e deixa escolher Pix (5% off nos produtos) ou cartão (até 6x, 2x sem juros); a função `criar-pagamento` recalcula tudo e devolve o link; `pedido.html` mostra o status do banco. Ver seção "Pagamento real" no fim |
 | Páginas legais (`privacidade.html`, `trocas-e-entregas.html`) e "Dados da loja" no rodapé | Pronto como **modelo** | CNPJ (`70.627.395/0001-32`, já real) é definitivo; razão social `PRISMA TECNOLOGIA E FABRICAÇÃO LTDA.` definida; textos precisam de revisão jurídica |
 | Aviso de cookies (informativo, "Entendi" / "Saiba mais") | Pronto | Não há cookies de rastreio; se um dia houver analytics, vira consentimento |
 | Pedidos no banco, "meus pedidos", pagamento real, estoque, notificações | Não feito | Ver seção 4 |
@@ -110,8 +110,8 @@ do site). Só o site publicado ainda não a chama.
 |---|---|
 | Migrações aplicadas | 0001 `perfis`, 0002 `tentativas_login_pk`, 0003 `correcoes_revisao`, 0004 `excluir_conta`, 0005 `carrinho`, 0006 `carrinho_ordem`, 0007 `produtos`, 0008 `disponibilidade_sem_email` |
 | Edge Function `entrar` | versão 3, ACTIVE, `verify_jwt=false` |
-| Edge Function `frete` | versão 7, ACTIVE, `verify_jwt=false`; token pessoal do Melhor Envio configurado (vale até 10/12/2027: trocar o segredo `MELHOR_ENVIO_TOKEN` antes); cotação real testada contra a API (`COM_TOKEN=1 bash supabase/tests/frete.sh` → `falhas: 0`). Atenção: a versão publicada não soma os 30% de seguro ao frete; o código do repo soma — republicar |
-| Edge Function `orcamento` | versão 5, ACTIVE, `verify_jwt=true` (publicada sem os 30% embutidos no frete: republicar junto com `frete`); `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login ainda **não testado**: o captcha do Supabase barra o login de teste (testar entrando pelo site com uma conta real) |
+| Edge Function `frete` | versão 9, ACTIVE, `verify_jwt=false`; token pessoal do Melhor Envio configurado (vale até 10/12/2027: trocar o segredo `MELHOR_ENVIO_TOKEN` antes); cotação real testada contra a API (`COM_TOKEN=1 bash supabase/tests/frete.sh` → `falhas: 0`). Já soma os 30% de seguro ao frete |
+| Edge Function `orcamento` | versão 7, ACTIVE, `verify_jwt=true` (publicada com os 30% embutidos no frete); `bash supabase/tests/orcamento.sh` passou sem login (CORS, 401, JWT forjado). Com login ainda **não testado**: o captcha do Supabase barra o login de teste (testar entrando pelo site com uma conta real) |
 | Configurações de Auth (Site URL, Redirect URLs, regras de senha, CAPTCHA, SMTP, modelos) | Alteradas pelo painel/API em sessões anteriores. **Não reli a configuração** nesta revisão; os valores esperados estão em `supabase/emails/LEIA-ME.md` |
 
 ### 2.4 O que vive só nos painéis (nunca no repositório)
@@ -242,7 +242,8 @@ são bloqueadores).
 | `categoria.html` | Grade de uma categoria (`?c=setup`) |
 | `produto.html` | Página do produto (`?p=vaso-geometrico`) |
 | `carrinho.html` | Itens, CEP/endereço, frete, ida ao pagamento (exige login para finalizar) |
-| `pagamento.html` | Resumo do pedido de teste e link fictício |
+| `pagamento.html` | Resumo do pedido, escolha Pix/cartão e ida ao Mercado Pago |
+| `pedido.html` | Para onde o Mercado Pago devolve a pessoa: status lido do banco; esvazia o carrinho só se `pago` |
 | `login.html` | Entrar, criar conta, esqueci a senha (CAPTCHA) |
 | `email-confirmado.html` | Destino do link de confirmação |
 | `redefinir-senha.html` | Destino do link de recuperação |
@@ -263,7 +264,8 @@ são bloqueadores).
 | `js/catalogo.js` | Fonte de produtos e categorias **para mostrar** (o preço cobrado vem do banco; os dois precisam ser iguais) | `window.PRISMA_CATALOGO` (`preco` em reais e `precoCentavos`) |
 | `js/carrinho.js` | Estado do carrinho e ícone; soma ao entrar; limpeza ao sair | `window.PRISMA_CARRINHO`; RPC `carrinho_listar`, `carrinho_definir`, `carrinho_somar` |
 | `js/carrinho-pagina.js` | Página do carrinho: ViaCEP (8 s), função `frete` (10 s), fallback de teste; ao ir para o pagamento chama a função `orcamento` (10 s) e grava o pedido de teste com os valores do servidor | `sessionStorage` `prisma-frete`, `prisma-pedido-<cód>` |
-| `js/pagamento.js` | Lê e valida o pedido de teste (versão 2, centavos) e mostra o resumo | `prisma-pedido-<cód>` |
+| `js/pagamento.js` | Lê e valida o resumo (versão 2, centavos), escolhe Pix/cartão e chama `criar-pagamento` (só aceita link https do Mercado Pago) | `prisma-pedido-<cód>` |
+| `js/pedido.js` | Lê `pedidos` da conta (RLS), repete a consulta a cada 4 s enquanto `aguardando`, esvazia o carrinho ao `pago` | — |
 | `js/categoria.js`, `js/produto.js` | Montam as páginas a partir do catálogo | `PRISMA_CATALOGO`, `PRISMA_CARRINHO` |
 | `js/login.js` | Abas, cadastro, entrar (função `entrar`), recuperação | RPC `disponibilidade(p_usuario)` (só usuário; e-mail repetido vem do `signUp`, migração `0008`, evita enumerar e-mails); `PRISMA_SENHA`, `PRISMA_CAPTCHA` |
 | `js/senha.js` | Regras de senha forte e checklist | `window.PRISMA_SENHA` |
@@ -454,3 +456,19 @@ Use uma janela anônima e o celular também.
   real só podem ser testados pelo dono.
 - Não há Deno local: o TypeScript das funções só é checado no deploy do Supabase.
 - Nenhuma chamada real ao Melhor Envio foi feita (sem token).
+
+
+## Pagamento real (Mercado Pago) — estado em 2026-12-17
+
+**Feito, no repositório e publicado:** migração `0009_pedidos` (tabelas `pedidos` e `pedido_eventos`, RLS: a pessoa só lê os próprios pedidos; só o servidor grava) aplicada e testada (`supabase/tests/pedidos.sql`); função `criar-pagamento` v1 (`verify_jwt` ligado) e `webhook-pagamento` v1 (`verify_jwt` desligado, a segurança é a assinatura); páginas `pagamento.html` e `pedido.html`; textos de privacidade e de trocas atualizados. Testes: `tests/pagamento.test.mjs`, `tests/webhook.test.mjs`, `tests/ui.test.js`.
+
+**Como funciona:** `criar-pagamento` recalcula carrinho, preço, frete e desconto no servidor, grava o pedido `aguardando` e cria a order (`POST /v1/orders`, `X-Idempotency-Key` = id do pedido, `external_reference` = id do pedido). Pix = 5% sobre os produtos (a API de Orders não tem desconto por método; por isso a escolha é feita no site) e só mostra Pix; cartão = até 6x, 2x sem juros (`interest_free` 1–2; quem paga esse custo é a loja). O pedido só vira `pago` no `webhook-pagamento`: confere `x-signature` (HMAC-SHA256 de `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, aceita ts em s ou ms, janela de 5 min), relê a order na API e exige `processed/accredited`, BRL e valor **igual** ao do banco. Pedido pago nunca volta atrás (só `reembolsado`).
+
+**Segredos (Supabase > Edge Functions > Secrets):** `MP_ACCESS_TOKEN` (de TESTE; criado), `MP_WEBHOOK_SECRET` (assinatura secreta do painel de webhooks; **pendente**: sem ele o webhook responde 503).
+
+**Falta antes de cobrar de verdade:**
+1. Registrar no painel do Mercado Pago (aplicação PRISMA Loja, ambiente Teste > Configuração de webhooks) a URL `https://tulvfysmknfffsivxhty.supabase.co/functions/v1/webhook-pagamento`, tópico **Order**, e criar o secret `MP_WEBHOOK_SECRET`.
+2. Teste ponta a ponta no sandbox (conta compradora de teste, cartão de teste APRO, Pix de teste): nunca rodou contra a API real. Conferir os ids de tipo bloqueados em `_shared/pagamento.ts` (`bank_transfer` = Pix; marcado com `shortcut:`) e o formato real da order devolvida.
+3. **Endereço de entrega**: migração `0010_pedidos_entrega` (coluna `entrega jsonb not null`) e `criar-pagamento` com `validarEntrega` escritas e testadas no repositório, **ainda não aplicada/publicada** (aguarda OK). Depois de publicar, o campo vai no corpo da chamada; privacidade já atualizada.
+4. Credenciais de produção, definir o recebimento em 30 dias (3,99%), um pagamento pequeno real e reembolso de teste. Trocar `MP_ACCESS_TOKEN` e recriar o webhook em Produção.
+5. Pedido `aguardando` que nunca é pago hoje não expira sozinho no banco (a order expira em 24 h no Mercado Pago, mas nada atualiza a linha); decidir se vale um job de limpeza.

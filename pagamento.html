@@ -1,13 +1,14 @@
 <!doctype html>
 <!--
   PRISMA — Pagamento (pagamento.html)
-  Mostra o resumo do pedido de teste criado em carrinho.html e um link
-  de pagamento fictício. Nenhum valor é cobrado.
+  Mostra o resumo do pedido criado em carrinho.html, deixa escolher Pix ou cartão e leva
+  ao Mercado Pago (Edge Function "criar-pagamento"). A confirmação vem só do webhook;
+  a página pedido.html mostra o resultado.
   Arquivos ligados:
     css/style.css     — visual (o mesmo da página inicial)
     js/catalogo.js    — catálogo de categorias e produtos
     js/carrinho.js    — carrinho (ícone no cabeçalho)
-    js/pagamento.js   — lê o pedido de teste e monta o resumo
+    js/pagamento.js   — lê o pedido, monta o resumo e inicia o pagamento
     js/main.js        — cabeçalho ao rolar, ano no rodapé, animação de entrada
 -->
 <html lang="pt-BR">
@@ -75,12 +76,12 @@
 
       <!-- Código desconhecido, fora do formato ou snapshot inválido: nunca mostra um resumo -->
       <div class="carrinho-aviso" id="pag-nao-encontrado" hidden>
-        <p>Pedido de teste não encontrado.</p>
+        <p>Pedido não encontrado.</p>
         <a class="btn btn-primary" href="carrinho.html">Voltar ao carrinho</a>
       </div>
 
       <div class="pag-conteudo" id="pag-resumo" hidden>
-        <p class="pag-aviso" id="pag-aviso" role="note">Pagamento de teste — nenhum valor será cobrado</p>
+        <p class="pag-aviso" id="pag-aviso" role="note">Você vai concluir o pagamento no Mercado Pago, em ambiente seguro</p>
 
         <div class="pag-principal">
           <section class="carrinho-resumo pag-card" aria-label="Resumo do pedido">
@@ -88,6 +89,7 @@
             <ul class="pag-itens" id="pag-itens"></ul>
             <div class="res-linha" id="pag-subtotal"><span>Subtotal</span><span></span></div>
             <div class="res-linha" id="pag-frete"><span>Frete</span><span></span></div>
+            <div class="res-linha" id="pag-desconto" hidden><span>Desconto Pix (5%)</span><span></span></div>
             <div class="res-linha res-total" id="pag-total"><span>Total</span><span></span></div>
           </section>
 
@@ -102,14 +104,15 @@
         </div>
 
         <div class="pag-lateral">
-          <section class="carrinho-resumo pag-card" aria-label="Link de pagamento">
-            <h2>Link de pagamento</h2>
-            <label class="pag-rotulo" for="pag-link">Endereço deste pedido (link de teste)</label>
-            <div class="res-cep-campo pag-link-campo">
-              <input type="text" id="pag-link" readonly>
-              <button type="button" class="btn btn-ghost" id="pag-copiar">Copiar link</button>
-            </div>
-          </section>
+          <form class="carrinho-resumo pag-card" id="pag-form" aria-label="Forma de pagamento" novalidate>
+            <h2>Forma de pagamento</h2>
+            <label class="pag-metodo"><input type="radio" name="metodo" value="pix" checked>
+              <span><strong>Pix</strong> — 5% de desconto nos produtos<br><span class="pag-metodo-total" id="pag-total-pix"></span></span></label>
+            <label class="pag-metodo"><input type="radio" name="metodo" value="cartao">
+              <span><strong>Cartão de crédito</strong> — até 6x, sendo 2x sem juros<br><span class="pag-metodo-total" id="pag-total-cartao"></span></span></label>
+            <button type="submit" class="btn btn-primary" id="pag-pagar">Pagar com Mercado Pago</button>
+            <p class="campo-erro" id="pag-erro" role="alert"></p>
+          </form>
 
           <a class="btn btn-ghost pag-voltar" href="carrinho.html">Voltar ao carrinho</a>
         </div>
