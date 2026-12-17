@@ -8,8 +8,7 @@ import { validarOrcamento, type Orcamento, type PedidoOrcamento } from "./orcame
 
 export const SITE_URL = "https://prismaofc.github.io/Prisma_Site/";
 export const DESCONTO_PIX_PERCENTUAL = 5;      // sobre os produtos, não sobre o frete
-export const MAX_PARCELAS = 6;                 // até 2x sem juros; de 3x a 6x o cliente paga os juros
-export const PARCELAS_SEM_JUROS = 2;
+export const MAX_PARCELAS = 6;                 // juros por conta do cliente; parcelas sem juros, se houver, vêm do painel do MP
 
 export type Metodo = "pix" | "cartao";
 export type Entrega = { logradouro: string; bairro: string; cidade: string; uf: string; numero: string; complemento: string; observacoes: string };
@@ -61,7 +60,7 @@ export function montarItens(o: Orcamento, metodo: Metodo, total: number) {
 }
 
 // Meios de pagamento oferecidos: Pix só no Pix; cartão sem Pix. Boleto e dinheiro em conta nunca.
-// shortcut: ids de tipo conferidos só na documentação (bank_transfer = Pix); confirmar no sandbox.
+// shortcut: ids de tipo conferidos só na documentação (bank_transfer = Pix); cartão conferido no sandbox, Pix só dá para conferir em produção.
 const SO_PIX = ["credit_card", "debit_card", "prepaid_card", "ticket", "account_money"];
 const SO_CARTAO = ["bank_transfer", "ticket", "account_money"];
 
@@ -70,8 +69,8 @@ export function montarOrder(o: Orcamento, metodo: Metodo, pedidoId: string, emai
   const volta = `${siteUrl}pedido.html?pedido=${pedidoId}`;
   const pagamento = metodo === "pix"
     ? { not_allowed_types: SO_PIX }
-    : { max_installments: MAX_PARCELAS, not_allowed_types: SO_CARTAO,
-        installments: { interest_free: { type: "range", values: [1, PARCELAS_SEM_JUROS] } } };
+    // A API de Orders recusa "installments.interest_free" ("invalid installment_type"); sem juros só pelo painel do MP.
+    : { max_installments: MAX_PARCELAS, not_allowed_types: SO_CARTAO };
   return {
     type: "online",
     processing_mode: "manual",
@@ -86,16 +85,4 @@ export function montarOrder(o: Orcamento, metodo: Metodo, pedidoId: string, emai
     },
     items: montarItens(o, metodo, v.total),
   };
-}
-
-// shortcut: o MP recusou "interest_free range [1,2]" com "invalid installment_type" (motivo ainda desconhecido).
-// criar-pagamento tenta, nesta ordem, se o MP responder 400: parcela sem juros "list" e, por último, nenhuma sem juros.
-export function variantesDeParcelas(order: ReturnType<typeof montarOrder>) {
-  const pm = order.config.payment_method as Record<string, unknown>;
-  if (!("installments" in pm)) return [order];
-  const com = (installments?: unknown) => {
-    const { installments: _a, ...resto } = pm;
-    return { ...order, config: { ...order.config, payment_method: installments ? { ...resto, installments } : resto } };
-  };
-  return [order, com({ interest_free: { type: "list", values: [PARCELAS_SEM_JUROS] } }), com()];
 }
