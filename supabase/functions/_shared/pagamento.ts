@@ -70,9 +70,8 @@ export function montarOrder(o: Orcamento, metodo: Metodo, pedidoId: string, emai
   const volta = `${siteUrl}pedido.html?pedido=${pedidoId}`;
   const pagamento = metodo === "pix"
     ? { not_allowed_types: SO_PIX }
-    : { max_installments: MAX_PARCELAS, not_allowed_types: SO_CARTAO, installments_cost: "seller",
+    : { max_installments: MAX_PARCELAS, not_allowed_types: SO_CARTAO,
         installments: { interest_free: { type: "range", values: [1, PARCELAS_SEM_JUROS] } } };
-  // shortcut: installments_cost "seller" é palpite (o MP recusava com "invalid installment_type"; "available" não é aceito na criação); conferir no sandbox
   return {
     type: "online",
     processing_mode: "manual",
@@ -87,4 +86,16 @@ export function montarOrder(o: Orcamento, metodo: Metodo, pedidoId: string, emai
     },
     items: montarItens(o, metodo, v.total),
   };
+}
+
+// shortcut: o MP recusou "interest_free range [1,2]" com "invalid installment_type" (motivo ainda desconhecido).
+// criar-pagamento tenta, nesta ordem, se o MP responder 400: parcela sem juros "list" e, por último, nenhuma sem juros.
+export function variantesDeParcelas(order: ReturnType<typeof montarOrder>) {
+  const pm = order.config.payment_method as Record<string, unknown>;
+  if (!("installments" in pm)) return [order];
+  const com = (installments?: unknown) => {
+    const { installments: _a, ...resto } = pm;
+    return { ...order, config: { ...order.config, payment_method: installments ? { ...resto, installments } : resto } };
+  };
+  return [order, com({ interest_free: { type: "list", values: [PARCELAS_SEM_JUROS] } }), com()];
 }
