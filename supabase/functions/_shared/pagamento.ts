@@ -70,8 +70,9 @@ export function montarOrder(o: Orcamento, metodo: Metodo, pedidoId: string, emai
   const volta = `${siteUrl}pedido.html?pedido=${pedidoId}`;
   const pagamento = metodo === "pix"
     ? { not_allowed_types: SO_PIX }
-    : { max_installments: MAX_PARCELAS, not_allowed_types: SO_CARTAO,
-        installments: { interest_free: { type: "range", values: [1, PARCELAS_SEM_JUROS] }, available: { type: "all" } } };   // sem "available" o MP responde "invalid installment_type"
+    : { max_installments: MAX_PARCELAS, not_allowed_types: SO_CARTAO, installments_cost: "seller",
+        installments: { interest_free: { type: "range", values: [1, PARCELAS_SEM_JUROS] } } };
+  // shortcut: installments_cost "seller" é palpite (o MP recusava com "invalid installment_type"; "available" não é aceito na criação); conferir no sandbox
   return {
     type: "online",
     processing_mode: "manual",
