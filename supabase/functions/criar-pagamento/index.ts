@@ -7,7 +7,7 @@
 // 401 sem login; 502 Mercado Pago recusou; 503 banco/frete/pagamento indisponível.
 import { cors, lerJson, respondeJson } from "../_shared/http.ts";
 import { conferirCarrinho, orcar, type LinhaCarrinho } from "../_shared/orcamento.ts";
-import { validarPagamento, montarOrder, valores } from "../_shared/pagamento.ts";
+import { validarPagamento, montarOrder, valores, variantesDeParcelas } from "../_shared/pagamento.ts";
 import { cotarMelhorEnvio } from "../_shared/melhor-envio.ts";
 
 const TEMPO = 8_000;   // ms, banco e Mercado Pago
@@ -93,14 +93,19 @@ Deno.serve(async (req) => {
 
   // 2) cria a order no Mercado Pago; a chave de idempotência é o próprio pedido (repetir não duplica)
   let mp: Response | null = null;
-  try {
-    mp = await fetch("https://api.mercadopago.com/v1/orders", {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${mpToken}`, "Content-Type": "application/json", "X-Idempotency-Key": pedidoId },
-      body: JSON.stringify(montarOrder(o, v.metodo, pedidoId, emailPagador ?? p.email)),
-      signal: AbortSignal.timeout(TEMPO),
-    });
-  } catch (e) { console.error("criar-pagamento: Mercado Pago:", e instanceof Error ? e.name : "erro"); }
+  const tentativas = variantesDeParcelas(montarOrder(o, v.metodo, pedidoId, emailPagador ?? p.email));
+  for (let i = 0; i < tentativas.length; i++) {
+    try {
+      mp = await fetch("https://api.mercadopago.com/v1/orders", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${mpToken}`, "Content-Type": "application/json", "X-Idempotency-Key": i === 0 ? pedidoId : crypto.randomUUID() },
+        body: JSON.stringify(tentativas[i]),
+        signal: AbortSignal.timeout(TEMPO),
+      });
+    } catch (e) { console.error("criar-pagamento: Mercado Pago:", e instanceof Error ? e.name : "erro"); mp = null; break; }
+    if (mp.ok || mp.status !== 400 || i === tentativas.length - 1) { if (i > 0) console.log(`criar-pagamento: variante de parcelas ${i} usada`); break; }
+    console.error(`criar-pagamento: Mercado Pago HTTP 400 (variante ${i})`, (await mp.text().catch(() => "")).slice(0, 400));
+  }
   const ordem = mp?.ok ? await mp.json().catch(() => null) : null;
   if (mp && !mp.ok) console.error(`criar-pagamento: Mercado Pago HTTP ${mp.status}`, (await mp.text().catch(() => "")).slice(0, 600));   // erro de validação do MP (campos), sem dados pessoais
   if (!ordem || typeof ordem.id !== "string" || typeof ordem.checkout_url !== "string" || !ordem.checkout_url.startsWith("https://")) {
