@@ -668,7 +668,7 @@ teste('csp: todas as páginas têm a política e nada do site é bloqueado', asy
     rotas: { '/auth/v1/user': json(200, s.user) } });
   const violacoes = [];
   p.on('console', m => { if (/Content Security Policy/i.test(m.text())) violacoes.push(m.text()); });
-  for (const u of ['index.html', 'categoria.html?c=setup', 'carrinho.html', 'pagamento.html', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
+  for (const u of ['index.html', 'categoria.html?c=setup', 'carrinho.html', 'pagamento.html', 'pedido.html', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
     await p.goto(`${BASE}/${u}`); await p.waitForTimeout(500);
     const csp = await p.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
     confere(/default-src 'self'/.test(csp) && /script-src 'self'/.test(csp) && /object-src 'none'/.test(csp), 'sem CSP em ' + u);
@@ -1521,7 +1521,7 @@ teste('checkout: logado com itens do navegador e conta vazia: a lista mostra os 
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
 });
 
-// ---------- Pagamento fictício (pagamento.html) ----------
+// ---------- Pagamento (pagamento.html): resumo, Pix/cartão e ida ao Mercado Pago ----------
 const COD = 'PRISMA-AB12CD';
 const PEDIDO = { versao: 2, codigo: COD, itens: [{ id: SUP, nome: 'Suporte para Headset', preco_centavos: 8990, quantidade: 2 }, { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1 }],
   cep: '02859210', subtotal_centavos: 25970, frete_centavos: 5000, total_centavos: 30970, calculado_em: '2026-12-08T12:00:00.000Z', criado: '2026-12-08T12:00:00.000Z',
@@ -1544,28 +1544,111 @@ teste('pagamento: logado com pedido mostra código, itens, subtotal, frete, tota
   const p = await pagLogado(b);
   await abrirPagamento(p, { pedido: PEDIDO });
   confere(await resumo(p, '#pag-codigo') === COD, 'código: ' + await resumo(p, '#pag-codigo'));
-  confere(await resumo(p, '#pag-aviso') === 'Pagamento de teste — nenhum valor será cobrado', 'aviso: ' + await resumo(p, '#pag-aviso'));
+  confere(await resumo(p, '#pag-aviso') === 'Você vai concluir o pagamento no Mercado Pago, em ambiente seguro', 'aviso: ' + await resumo(p, '#pag-aviso'));
   const linhas = await p.locator('#pag-itens li').allInnerTexts();
   confere(linhas.length === 2, 'linhas: ' + linhas.length);
   confere(linhas[0].replace(/\s+/g, ' ').includes('Suporte para Headset × 2') && linhas[0].replace(/\s+/g, ' ').includes('R$ 179,80'), linhas[0]);
   confere(linhas[1].replace(/\s+/g, ' ').includes('Vaso Geométrico × 1') && linhas[1].replace(/\s+/g, ' ').includes('R$ 79,90'), linhas[1]);
   confere(await resumo(p, '#pag-subtotal') === 'Subtotal R$ 259,70', await resumo(p, '#pag-subtotal'));
   confere(await resumo(p, '#pag-frete') === 'Frete R$ 50,00', await resumo(p, '#pag-frete'));
-  confere(await resumo(p, '#pag-total') === 'Total R$ 309,70', await resumo(p, '#pag-total'));
+  confere(await resumo(p, '#pag-desconto') === 'Desconto Pix (5%) − R$ 12,99', await resumo(p, '#pag-desconto'));
+  confere(await resumo(p, '#pag-total') === 'Total R$ 296,71', await resumo(p, '#pag-total'));   // Pix já vem marcado
+  await p.check('input[name="metodo"][value="cartao"]');
+  confere(await p.locator('#pag-desconto').isHidden() && await resumo(p, '#pag-total') === 'Total R$ 309,70', 'cartão: ' + await resumo(p, '#pag-total'));
   const v = p.locator('#pag-resumo a:has-text("Voltar ao carrinho")');
   confere((await v.getAttribute('href')) === 'carrinho.html', 'voltar');
-  confere(await p.locator('#pag-link').inputValue() === p.url(), 'link');
   confere(await p.locator('#pag-nao-encontrado').isHidden(), 'não encontrado visível');
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
 });
 
-teste('pagamento: Copiar link copia a URL e avisa', async b => {
-  const p = await pagLogado(b);
-  await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:' + PORTA });
+const UUID_PED = '11111111-2222-3333-4444-555555555555';
+async function pagar(b, resposta, metodo = 'pix') {
+  const corpos = [];
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL,
+    rotas: { ...servidorCarrinho().rotas, '/functions/v1/criar-pagamento': async route => { corpos.push(route.request().postDataJSON()); return resposta; } } });
+  await p.route('https://www.mercadopago.com.br/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>mp</title>' }));
   await abrirPagamento(p, { pedido: PEDIDO });
-  await p.click('#pag-copiar');
-  await p.locator('.toast').filter({ hasText: 'Link copiado.' }).waitFor();
-  confere(await p.evaluate(() => navigator.clipboard.readText()) === p.url(), 'área de transferência');
+  await p.check(`input[name="metodo"][value="${metodo}"]`);
+  await p.click('#pag-pagar');
+  return { p, corpos };
+}
+teste('pagamento: pagar com Pix manda só cep, frete, itens e método, e abre o link do Mercado Pago', async b => {
+  const { p, corpos } = await pagar(b, { status: 200, contentType: 'application/json', body: JSON.stringify({ pedido: UUID_PED, total_centavos: 29671, checkout_url: 'https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORD1' }) });
+  await p.waitForURL(/mercadopago\.com\.br\/checkout/);
+  confere(JSON.stringify(corpos[0]) === JSON.stringify({ cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], metodo: 'pix' }), 'corpo: ' + JSON.stringify(corpos[0]));
+});
+teste('pagamento: link de fora do Mercado Pago, 409, 502 e rede caída mostram erro e não saem da página', async b => {
+  for (const [resposta, trecho] of [
+    [{ status: 200, contentType: 'application/json', body: JSON.stringify({ pedido: UUID_PED, checkout_url: 'https://golpe.example/pagar' }) }, 'Não foi possível'],
+    [{ status: 200, contentType: 'application/json', body: JSON.stringify({ pedido: UUID_PED, checkout_url: 'http://www.mercadopago.com.br/x' }) }, 'Não foi possível'],
+    [{ status: 409, contentType: 'application/json', body: JSON.stringify({ erro: 'frete_mudou' }) }, 'carrinho ou o frete mudou'],
+    [{ status: 502, contentType: 'application/json', body: '{"erro":"pagamento_recusado"}' }, 'Não foi possível'],
+    [{ status: 200, contentType: 'text/plain', body: 'lixo' }, 'Não foi possível']]) {
+    const { p } = await pagar(b, resposta, 'cartao');
+    await p.locator('#pag-erro').filter({ hasText: trecho }).waitFor();
+    confere(p.url().includes('pagamento.html') && !(await p.locator('#pag-pagar').isDisabled() === true), 'saiu da página ou travou o botão');
+    await p.context().close();
+  }
+});
+teste('pagamento: 401 leva ao login', async b => {
+  const { p } = await pagar(b, { status: 401, contentType: 'application/json', body: '{"erro":"nao_autenticado"}' });
+  await p.waitForURL(/login\.html\?volta=carrinho\.html$/);
+});
+
+// ---------- Resultado do pedido (pedido.html): status vem do banco ----------
+const PED_BANCO = (status, extra = {}) => ({ id: UUID_PED, status, itens: [{ id: SUP, nome: 'Suporte para Headset', preco_centavos: 8990, quantidade: 2 }], subtotal_centavos: 17980,
+  frete_centavos: 5000, desconto_centavos: 899, total_centavos: 22081, ...extra });
+async function abrirPedido(b, linhas, { query = 'pedido=' + UUID_PED, itens = [{ produto: SUP, quantidade: 2 }] } = {}) {
+  const sv = servidorCarrinho(itens);
+  const fila = [...linhas];
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL,
+    rotas: { ...sv.rotas, '/rest/v1/pedidos': async () => { const l = fila.length > 1 ? fila.shift() : fila[0]; return { status: 200, contentType: 'application/json', body: JSON.stringify(l) }; } } });
+  await p.goto(`${BASE}/pedido.html?${query}`);
+  return { p, sv };
+}
+teste('pedido: pago mostra os valores do banco e só então esvazia o carrinho', async b => {
+  const { p, sv } = await abrirPedido(b, [PED_BANCO('pago')]);
+  await p.locator('#ped-conteudo:not([hidden])').waitFor();
+  confere((await resumo(p, '#ped-status')).startsWith('Pagamento confirmado'), await resumo(p, '#ped-status'));
+  confere(await resumo(p, '#ped-total') === 'Total R$ 220,81' && await resumo(p, '#ped-desconto') === 'Desconto Pix − R$ 8,99', await resumo(p, '#ped-total'));
+  await p.waitForTimeout(500);
+  confere(sv.itens.length === 0 && sv.definir.length === 1, 'carrinho não foi esvaziado: ' + JSON.stringify(sv.definir));
+});
+teste('pedido: aguardando não esvazia o carrinho e passa a pago quando o webhook grava', async b => {
+  const { p, sv } = await abrirPedido(b, [PED_BANCO('aguardando'), PED_BANCO('pago')]);
+  await p.locator('#ped-status').filter({ hasText: 'Aguardando' }).waitFor();
+  confere(sv.definir.length === 0, 'esvaziou o carrinho antes de pagar');
+  await p.locator('#ped-status').filter({ hasText: 'Pagamento confirmado' }).waitFor({ timeout: 8000 });
+  await p.waitForTimeout(500);
+  confere(sv.definir.length === 1, 'não esvaziou depois de pago');
+});
+teste('pedido: recusado, cancelado e reembolsado não esvaziam o carrinho', async b => {
+  for (const [status, texto] of [['recusado', 'não foi aprovado'], ['cancelado', 'cancelado'], ['reembolsado', 'devolvido']]) {
+    const { p, sv } = await abrirPedido(b, [PED_BANCO(status)]);
+    await p.locator('#ped-status').filter({ hasText: texto }).waitFor();
+    await p.waitForTimeout(300);
+    confere(sv.definir.length === 0, status + ' esvaziou o carrinho');
+    await p.context().close();
+  }
+});
+teste('pedido: código inválido, pedido que não é da conta ou linha incoerente é "não encontrado" e nunca esvazia', async b => {
+  for (const [query, linhas] of [['pedido=x', [PED_BANCO('pago')]], ['', [PED_BANCO('pago')]], ['pedido=' + UUID_PED, [null]],
+    ['pedido=' + UUID_PED, [PED_BANCO('pago', { total_centavos: 1 })]], ['pedido=' + UUID_PED, [PED_BANCO('inventado')]]]) {
+    const { p, sv } = await abrirPedido(b, linhas, { query });
+    await p.locator('#ped-nao-encontrado:not([hidden])').waitFor();
+    confere(!(await p.locator('body').innerText()).includes('R$') && sv.definir.length === 0, 'mostrou valores ou esvaziou: ' + query);
+    await p.context().close();
+  }
+});
+teste('pedido: nome de item com HTML aparece como texto', async b => {
+  const { p } = await abrirPedido(b, [PED_BANCO('aguardando', { itens: [{ id: 'x', nome: '<img src=x onerror="window.__xss=1">', preco_centavos: 8990, quantidade: 2 }] })]);
+  await p.locator('#ped-conteudo:not([hidden])').waitFor();
+  confere((await p.locator('#ped-itens').innerText()).includes('<img') && await p.locator('#ped-itens img').count() === 0 && !(await p.evaluate(() => window.__xss)), 'html');
+});
+teste('pedido: sem login vai ao login', async b => {
+  const p = await novaPagina(b, 'desktop');
+  await p.goto(`${BASE}/pedido.html?pedido=${UUID_PED}`);
+  await p.waitForURL(/login\.html\?volta=carrinho\.html$/);
 });
 
 teste('pagamento: sem login vai ao login com volta=carrinho.html', async b => {
@@ -1581,7 +1664,7 @@ teste('pagamento: código desconhecido ou fora do formato mostra "não encontrad
     await abrirPagamento(p, { pedido, query });
     const nf = p.locator('#pag-nao-encontrado');
     confere(await nf.isVisible(), 'não encontrado oculto: ' + query);
-    confere((await nf.innerText()).includes('Pedido de teste não encontrado'), 'texto: ' + query);
+    confere((await nf.innerText()).includes('Pedido não encontrado'), 'texto: ' + query);
     confere((await nf.locator('a.btn').getAttribute('href')) === 'carrinho.html', 'botão: ' + query);
     confere(await p.locator('#pag-resumo').isHidden(), 'resumo visível: ' + query);
     confere(!(await p.locator('body').innerText()).includes('R$'), 'mostrou valores: ' + query);
@@ -1617,11 +1700,11 @@ teste('pagamento: nome de item com HTML aparece como texto', async b => {
   confere(await p.locator('#pag-itens img').count() === 0, 'criou img');
 });
 
-teste('pagamento: no computador usa a largura (resumo à esquerda, link à direita)', async b => {
+teste('pagamento: no computador usa a largura (resumo à esquerda, forma de pagamento à direita)', async b => {
   const caixas = p => p.evaluate(() => {
     const r = s => document.querySelector(s).getBoundingClientRect();
     const card = rotulo => document.querySelector(`#pag-resumo .pag-card[aria-label="${rotulo}"]`).getBoundingClientRect();
-    return { pedido: card('Resumo do pedido'), entrega: card('Entrega'), link: card('Link de pagamento'), bloco: r('#pag-resumo') };
+    return { pedido: card('Resumo do pedido'), entrega: card('Entrega'), link: card('Forma de pagamento'), bloco: r('#pag-resumo') };
   });
   const d = await pagLogado(b);
   await abrirPagamento(d, { pedido: PEDIDO });
@@ -1934,8 +2017,8 @@ teste('endereço: pedido guarda endereço, número, opção e prazo; pagamento m
   confere(t.includes('Sala 01 <b>x</b>') && t.includes('Correios SEDEX') && t.includes('de 3 a 4 dias úteis') && t.includes('<img src=x onerror="window.__xss=1"> deixar na portaria'), 'entrega: ' + t);
   confere(await p.locator('#pag-entrega b, #pag-entrega img').count() === 0, 'criou elemento');
   confere(!(await p.evaluate(() => window.__xss)), 'executou');
-  confere(await resumo(p, '#pag-aviso') === 'Pagamento de teste — nenhum valor será cobrado', 'aviso de teste');
-  confere(await resumo(p, '#pag-total') === 'Total R$ 228,70', await resumo(p, '#pag-total'));
+  confere(await resumo(p, '#pag-aviso') === 'Você vai concluir o pagamento no Mercado Pago, em ambiente seguro', 'aviso');
+  confere(await resumo(p, '#pag-total-cartao') === 'Total R$ 228,70' && await resumo(p, '#pag-total-pix') === 'Total R$ 219,71', await resumo(p, '#pag-total-pix'));
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
 });
 
