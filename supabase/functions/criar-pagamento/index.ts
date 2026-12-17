@@ -87,13 +87,17 @@ Deno.serve(async (req) => {
   const pedidoId = ins?.ok ? (await ins.json().catch(() => null))?.[0]?.id : null;
   if (typeof pedidoId !== "string") { if (ins) console.error(`criar-pagamento: insert HTTP ${ins.status}`); return indisponivel(); }
 
+  // Só para testes no sandbox: o comprador de teste do Mercado Pago precisa ser o e-mail do pagador da order.
+  // shortcut: segredo opcional MP_EMAIL_PAGADOR_TESTE; apagar o segredo ao ir para produção.
+  const emailPagador = Deno.env.get("MP_EMAIL_PAGADOR_TESTE")?.trim() || null;
+
   // 2) cria a order no Mercado Pago; a chave de idempotência é o próprio pedido (repetir não duplica)
   let mp: Response | null = null;
   try {
     mp = await fetch("https://api.mercadopago.com/v1/orders", {
       method: "POST",
       headers: { "Authorization": `Bearer ${mpToken}`, "Content-Type": "application/json", "X-Idempotency-Key": pedidoId },
-      body: JSON.stringify(montarOrder(o, v.metodo, pedidoId, p.email)),
+      body: JSON.stringify(montarOrder(o, v.metodo, pedidoId, emailPagador ?? p.email)),
       signal: AbortSignal.timeout(TEMPO),
     });
   } catch (e) { console.error("criar-pagamento: Mercado Pago:", e instanceof Error ? e.name : "erro"); }
@@ -103,6 +107,7 @@ Deno.serve(async (req) => {
     await banco(`/rest/v1/pedidos?id=eq.${pedidoId}`, { method: "PATCH", headers: hs, body: JSON.stringify({ status: "cancelado", atualizado: new Date().toISOString() }) });
     return responde(502, { erro: "pagamento_recusado", mensagem: MSG_INDISPONIVEL });
   }
+  console.log("criar-pagamento: order criada", ordem.status, JSON.stringify(ordem.config?.payment_method ?? null).slice(0, 400));   // como o MP entendeu as restrições
   await banco(`/rest/v1/pedidos?id=eq.${pedidoId}`, { method: "PATCH", headers: hs, body: JSON.stringify({ mp_order_id: ordem.id, atualizado: new Date().toISOString() }) });
   return responde(200, { pedido: pedidoId, checkout_url: ordem.checkout_url, total_centavos: val.total });
 });
