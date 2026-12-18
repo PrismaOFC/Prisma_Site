@@ -478,4 +478,5 @@ Use uma janela anônima e o celular também.
 **Ainda não verificado em produção:**
 1. Cartão (nenhuma compra real de cartão ainda).
 2. Estorno: se o aviso real de reembolso marca o pedido como `reembolsado`.
-3. Pedido `aguardando` que nunca é pago hoje não expira sozinho no banco (a order expira em 24 h no Mercado Pago, mas nada atualiza a linha); decidir se vale um job de limpeza.
+3. **Envio não é automático**: o site só cota o frete (`/api/v2/me/shipment/calculate`); nada compra etiqueta nem chama a transportadora. Hoje o dono cria o envio à mão no Melhor Envio com os dados do pedido pago (`entrega`, `cep`, `itens`, `frete`). Para automatizar depois: quando o webhook marcar `pago`, pôr o envio no carrinho do Melhor Envio (`/api/v2/me/cart`) e, se quiser, comprar a etiqueta. Precisa de token com mais escopos (cart-write, shipping-checkout etc.), saldo na carteira do Melhor Envio e nome completo, CPF e telefone do destinatário (conferir se o site já guarda).
+4. Pedido `aguardando` que nunca é pago hoje não expira sozinho no banco (a order expira em 24 h no Mercado Pago, mas nada atualiza a linha); decidir se vale um job de limpeza.
