@@ -71,7 +71,7 @@ Legenda: **Pronto** = funciona e foi testado de ponta a ponta ou no serviço rea
 | Frete (Edge Function `frete`) | No ar, **sem token do Melhor Envio** | Responde 503 e o site mostra **"Frete de teste" R$ 50,00** com o aviso "Cotação real indisponível no momento — valor de teste". **Nada foi testado contra a API real do Melhor Envio** |
 | Seguro embutido no frete (sem opção no carrinho) | **Publicada** (frete v9, orcamento v7) | O frete mostrado e cobrado = preço do Melhor Envio **+ 30%** (`embutirSeguro` em `_shared/cotacao.ts`, aplicado em `interpretarResposta`); não existe mais caixa/linha de seguro nem `seguro_centavos`. A cotação segue com `insurance_value` 0 e a `orcamento` recota pela mesma conta. O frete de teste (sem token) não leva o acréscimo. As duas funções foram republicadas juntas (só uma delas geraria `frete_mudou` em loop). Cotação real conferida (frete responde 200; orcamento sem login → 401); fluxo logado ainda não testado |
 | Prazo de entrega | Só exemplo | "7 dias úteis (exemplo)" no frete de teste e em Trocas e entregas (não aparece no rodapé); com cotação real usa o prazo devolvido |
-| Pagamento | Mercado Pago (Checkout Pro, API de Orders), **só em sandbox** | `pagamento.html` mostra o resumo e deixa escolher Pix (5% off nos produtos) ou cartão (até 6x, juros por conta do cliente); a função `criar-pagamento` recalcula tudo e devolve o link; `pedido.html` mostra o status do banco. Ver seção "Pagamento real" no fim |
+| Pagamento | Mercado Pago (Checkout Pro, API de Orders), **em produção desde 2026-12-18** | `pagamento.html` mostra o resumo e deixa escolher Pix (5% off nos produtos) ou cartão (até 6x, juros por conta do cliente); a função `criar-pagamento` recalcula tudo e devolve o link; `pedido.html` mostra o status do banco. Ver seção "Pagamento real" no fim |
 | Páginas legais (`privacidade.html`, `trocas-e-entregas.html`) e "Dados da loja" no rodapé | Pronto como **modelo** | CNPJ (`70.627.395/0001-32`, já real) é definitivo; razão social `PRISMA TECNOLOGIA E FABRICAÇÃO LTDA.` definida; textos precisam de revisão jurídica |
 | Aviso de cookies (informativo, "Entendi" / "Saiba mais") | Pronto | Não há cookies de rastreio; se um dia houver analytics, vira consentimento |
 | Pedidos no banco, "meus pedidos", pagamento real, estoque, notificações | Não feito | Ver seção 4 |
@@ -458,7 +458,7 @@ Use uma janela anônima e o celular também.
 - Nenhuma chamada real ao Melhor Envio foi feita (sem token).
 
 
-## Pagamento real (Mercado Pago) — estado em 2026-12-17
+## Pagamento real (Mercado Pago) — estado em 2026-12-18
 
 **Feito, no repositório e publicado:** migrações `0009_pedidos` (tabelas `pedidos` e `pedido_eventos`, RLS: a pessoa só lê os próprios pedidos; só o servidor grava) e `0010_pedidos_entrega` (coluna `entrega jsonb not null`, validada por `validarEntrega`) aplicadas e testadas (`supabase/tests/pedidos.sql`); funções `criar-pagamento` (`verify_jwt` ligado) e `webhook-pagamento` (`verify_jwt` desligado, a segurança é a assinatura); páginas `pagamento.html` e `pedido.html`; textos de privacidade e de trocas atualizados. Testes: `tests/pagamento.test.mjs`, `tests/webhook.test.mjs`, `tests/ui.test.js`.
 
@@ -473,9 +473,10 @@ Use uma janela anônima e o celular também.
 
 **Segredos (Supabase > Edge Functions > Secrets):** `MP_ACCESS_TOKEN` (de TESTE) e `MP_WEBHOOK_SECRET` (criados). `MP_EMAIL_PAGADOR_TESTE` não é mais lido pelo código; pode apagar.
 
-**Falta antes de cobrar de verdade:**
-1. Cadastrar chave Pix na conta real do Mercado Pago; definir o recebimento em 30 dias (3,99%).
-2. Credenciais de produção: trocar `MP_ACCESS_TOKEN`, recriar o webhook (tópico **Order**, URL `https://tulvfysmknfffsivxhty.supabase.co/functions/v1/webhook-pagamento`) em Produção e trocar `MP_WEBHOOK_SECRET`.
-3. Um pagamento pequeno real com Pix e outro com cartão, e reembolso dos dois.
-4. Conferir os ids de tipo bloqueados em `_shared/pagamento.ts` com Pix real (`bank_transfer` = Pix; marcado com `shortcut:`).
-5. Pedido `aguardando` que nunca é pago hoje não expira sozinho no banco (a order expira em 24 h no Mercado Pago, mas nada atualiza a linha); decidir se vale um job de limpeza.
+**Em produção desde 2026-12-18:** token de produção, webhook de produção (tópico Order) e `MP_WEBHOOK_SECRET` novo; chave Pix cadastrada; recebimento em 30 dias. Pedidos e eventos de teste apagados do banco antes da virada. Primeira compra real (Pix, R$ 39,96) virou `pago` pelo webhook com assinatura válida (avisos `waiting_transfer` e depois `processed/accredited`); não foi estornada.
+
+**Ainda não verificado em produção:**
+1. Cartão (nenhuma compra real de cartão ainda).
+2. Estorno: se o aviso real de reembolso marca o pedido como `reembolsado`.
+3. **Envio não é automático**: o site só cota o frete (`/api/v2/me/shipment/calculate`); nada compra etiqueta nem chama a transportadora. Hoje o dono cria o envio à mão no Melhor Envio com os dados do pedido pago (`entrega`, `cep`, `itens`, `frete`). Para automatizar depois: quando o webhook marcar `pago`, pôr o envio no carrinho do Melhor Envio (`/api/v2/me/cart`) e, se quiser, comprar a etiqueta. Precisa de token com mais escopos (cart-write, shipping-checkout etc.), saldo na carteira do Melhor Envio e nome completo, CPF e telefone do destinatário (conferir se o site já guarda).
+4. Pedido `aguardando` que nunca é pago hoje não expira sozinho no banco (a order expira em 24 h no Mercado Pago, mas nada atualiza a linha); decidir se vale um job de limpeza.
