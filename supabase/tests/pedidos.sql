@@ -16,7 +16,16 @@ do $$ begin
   begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, total_centavos, status, entrega)
     values ('[]','01001000','{}',1000,100,1100,'inventado','{"cidade":"São Paulo"}'); raise exception 'FALHOU: aceitou status inválido';
   exception when check_violation then null; end;
+  -- seguro entra no total; seguro negativo ou total sem o seguro são recusados
+  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, seguro_centavos, total_centavos, entrega)
+    values ('[]','01001000','{}',1000,100,100,1100,'{"cidade":"São Paulo"}'); raise exception 'FALHOU: aceitou total sem o seguro';
+  exception when check_violation then null; end;
+  begin insert into public.pedidos (itens, cep, frete, subtotal_centavos, frete_centavos, seguro_centavos, total_centavos, entrega)
+    values ('[]','01001000','{}',1000,100,-100,1000,'{"cidade":"São Paulo"}'); raise exception 'FALHOU: aceitou seguro negativo';
+  exception when check_violation then null; end;
 end $$;
+insert into public.pedidos (usuario, itens, cep, frete, subtotal_centavos, frete_centavos, seguro_centavos, desconto_centavos, total_centavos, entrega)
+  values ('00000000-0000-0000-0000-0000000db002','[]','01001000','{}',1000,100,100,50,1150,'{"cidade":"São Paulo"}');
 
 -- anon não lê nada
 set local role anon;

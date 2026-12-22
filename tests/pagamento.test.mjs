@@ -12,7 +12,7 @@ const ORC = {
   ],
   subtotal_centavos: 10970,
   frete: { id: '3', nome: 'SEDEX', empresa: 'Correios', prazoMin: 2, prazoMax: 3, teste: false, preco_centavos: 1555, frete_alterado: false },
-  total_centavos: 12525, calculado_em: '2026-12-16T00:00:00.000Z',
+  seguro_centavos: 0, total_centavos: 12525, calculado_em: '2026-12-16T00:00:00.000Z',
 };
 const soma = (itens) => itens.reduce((t, i) => t + Math.round(Number(i.unit_price) * 100) * i.quantity, 0);
 
@@ -25,14 +25,23 @@ teste('emReais: texto com 2 casas', () => {
   assert.equal(emReais(4990), '49.90'); assert.equal(emReais(5), '0.05'); assert.equal(emReais(100), '1.00');
 });
 teste('valores: cartão sem desconto; Pix abate 5% só dos produtos', () => {
-  assert.deepEqual(valores(ORC, 'cartao'), { subtotal: 10970, frete: 1555, desconto: 0, total: 12525 });
-  assert.deepEqual(valores(ORC, 'pix'), { subtotal: 10970, frete: 1555, desconto: 549, total: 11976 });
+  assert.deepEqual(valores(ORC, 'cartao'), { subtotal: 10970, frete: 1555, seguro: 0, desconto: 0, total: 12525 });
+  assert.deepEqual(valores(ORC, 'pix'), { subtotal: 10970, frete: 1555, seguro: 0, desconto: 549, total: 11976 });
 });
 teste('itens: a soma bate com o total em cartão e em Pix', () => {
   for (const m of ['cartao', 'pix']) {
     const v = valores(ORC, m);
     assert.equal(soma(montarItens(ORC, m, v.total)), v.total, m);
   }
+});
+const COM_SEGURO = { ...ORC, seguro_centavos: 156, total_centavos: 12525 + 156 };   // 10% de 1555 = 155,5 → 156
+teste('seguro: entra no total dos dois métodos, sem desconto do Pix, e vira item no cartão', () => {
+  assert.equal(valores(COM_SEGURO, 'cartao').total, 12681);
+  assert.equal(valores(COM_SEGURO, 'pix').total, 12681 - 549);   // 5% de 10970 = 548,5 → 549
+  const itens = montarItens(COM_SEGURO, 'cartao', 12681);
+  assert.deepEqual(itens.at(-1), { title: 'Seguro do envio', quantity: 1, unit_price: '1.56' });
+  for (const m of ['cartao', 'pix']) assert.equal(soma(montarItens(COM_SEGURO, m, valores(COM_SEGURO, m).total)), valores(COM_SEGURO, m).total, m);
+  assert.equal(montarItens(ORC, 'cartao', 12525).some((i) => i.title === 'Seguro do envio'), false);
 });
 teste('montarOrder cartão: até 6x, sem interest_free (o MP recusa), sem Pix/boleto, e-mail e referência', () => {
   const o = montarOrder(ORC, 'cartao', '11111111-2222-3333-4444-555555555555', 'a@b.com', 'https://x.test/S/');

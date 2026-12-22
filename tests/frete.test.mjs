@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   ORIGEM_CEP, MEDIDAS_PADRAO, validarEntrada, montarPedido, interpretarResposta, falhaDoMelhorEnvio, embutirSeguro,
 } from '../supabase/functions/_shared/cotacao.ts';
-import { FRETE_TESTE, validarOrcamento, conferirCarrinho, orcar } from '../supabase/functions/_shared/orcamento.ts';
+import { FRETE_TESTE, validarOrcamento, conferirCarrinho, orcar, seguroDoFrete } from '../supabase/functions/_shared/orcamento.ts';
 
 let falhas = 0, total = 0;
 function teste(nome, fn) {
@@ -189,10 +189,13 @@ const SUP = 'suporte-para-headset', VASO = 'vaso-geometrico';
 const OK = { cep: '02859-210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] };
 teste('validarOrcamento aceita cep, opção e itens (cep limpo)', () => {
   assert.deepEqual(validarOrcamento(OK), { ok: true, cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 },
-    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] });
+    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], seguro: false });
 });
-teste('validarOrcamento ignora um "seguro" enviado (não existe mais: o frete já o inclui)', () => {
-  for (const seguro of [true, false, 'sim', null, 1500]) assert.deepEqual(validarOrcamento({ ...OK, seguro }), validarOrcamento(OK));
+teste('validarOrcamento: seguro true/false; ausente = false; outro valor é recusado', () => {
+  assert.equal(validarOrcamento({ ...OK, seguro: true }).seguro, true);
+  assert.equal(validarOrcamento({ ...OK, seguro: false }).seguro, false);
+  assert.equal(validarOrcamento({ ...OK, seguro: null }).seguro, false);
+  for (const seguro of ['sim', 1, 1500, {}, []]) assert.equal(validarOrcamento({ ...OK, seguro }).ok, false, JSON.stringify(seguro));
 });
 teste('validarOrcamento usa as regras de validarEntrada para cep e itens', () => {
   assert.match(validarOrcamento({ ...OK, cep: '123' }).erro, /CEP/);
@@ -235,6 +238,7 @@ teste('orcar sem token: frete de teste (5000 centavos, prazo 7) e total em centa
       { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1, total_centavos: 7990 }],
     subtotal_centavos: 25970,
     frete: { id: 'teste', nome: 'Frete de teste', empresa: '', prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000, frete_alterado: false },
+    seguro_centavos: 0,
     total_centavos: 30970,
     calculado_em: '2026-12-09T12:00:00.000Z',
   });
@@ -292,10 +296,19 @@ teste('interpretarResposta: usa custom_price (se válido) + 30%, nunca o preço 
   assert.equal(interpretarResposta([{ ...PAC, price: '10.00', custom_price: '20.00' }]).opcoes[0].preco, 26);
   assert.equal(interpretarResposta([{ ...PAC, custom_price: '0.00', price: '10.00' }]).opcoes[0].preco, 13);
 });
-teste('orcar não tem seguro: total = subtotal + frete (o frete cotado já o inclui)', () => {
-  const r = orcar(pedido({ seguro: true, opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
-  assert.equal('seguro_centavos' in r.corpo, false);
-  assert.equal(r.corpo.total_centavos, 25970 + 4890);
+teste('seguroDoFrete = 10% do frete em centavos inteiros (arredonda)', () => {
+  assert.equal(seguroDoFrete(4890), 489);
+  assert.equal(seguroDoFrete(4915), 492);   // 491,5 → 492
+  assert.equal(seguroDoFrete(0), 0);
+  for (const f of [1, 333, 1001, 9999, 10_000_000]) assert.ok(Number.isInteger(seguroDoFrete(f)), String(f));
+});
+teste('orcar: sem seguro, seguro_centavos 0; com seguro, 10% do frete (já com os 30%) entra no total', () => {
+  const sem = orcar(pedido({ opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
+  assert.equal(sem.corpo.seguro_centavos, 0);
+  assert.equal(sem.corpo.total_centavos, 25970 + 4890);
+  const com = orcar(pedido({ seguro: true, opcao: { id: '2', preco_centavos: 4890 } }), LINHAS, COTACAO, AGORA);
+  assert.equal(com.corpo.seguro_centavos, 489);
+  assert.equal(com.corpo.total_centavos, 25970 + 4890 + 489);
 });
 teste('conferirCarrinho: quantidade, produto a mais ou a menos → itens_mudaram', () => {
   for (const linhas of [

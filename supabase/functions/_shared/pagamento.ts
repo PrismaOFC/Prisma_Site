@@ -43,19 +43,21 @@ export function validarPagamento(corpo: unknown): PedidoPagamento | { ok: false;
 export const descontoPix = (subtotalCentavos: number): number => Math.round(subtotalCentavos * DESCONTO_PIX_PERCENTUAL / 100);
 export const emReais = (centavos: number): string => (centavos / 100).toFixed(2);
 
-// Valores do pedido por método: Pix abate 5% dos produtos; cartão não tem desconto.
+// Valores do pedido por método: Pix abate 5% dos produtos; cartão não tem desconto. Seguro igual nos dois.
 export function valores(o: Orcamento, metodo: Metodo) {
   const desconto = metodo === "pix" ? descontoPix(o.subtotal_centavos) : 0;
-  return { subtotal: o.subtotal_centavos, frete: o.frete.preco_centavos, desconto, total: o.subtotal_centavos + o.frete.preco_centavos - desconto };
+  return { subtotal: o.subtotal_centavos, frete: o.frete.preco_centavos, seguro: o.seguro_centavos, desconto,
+    total: o.subtotal_centavos + o.frete.preco_centavos + o.seguro_centavos - desconto };
 }
 
-// A soma dos itens tem de ser igual ao total_amount. Cartão: um item por produto + o frete.
+// A soma dos itens tem de ser igual ao total_amount. Cartão: um item por produto + o frete (+ o seguro, se houver).
 // Pix: um item só (o desconto não cabe como item negativo).
 export function montarItens(o: Orcamento, metodo: Metodo, total: number) {
   if (metodo === "pix") return [{ title: "Pedido PRISMA (Pix, 5% de desconto)", quantity: 1, unit_price: emReais(total) }];
   return [
     ...o.itens.map((i) => ({ external_code: i.id.slice(0, 30), title: i.nome.slice(0, 256), quantity: i.quantidade, unit_price: emReais(i.preco_centavos) })),
-    { title: "Frete".slice(0, 256), quantity: 1, unit_price: emReais(o.frete.preco_centavos) },
+    { title: "Frete", quantity: 1, unit_price: emReais(o.frete.preco_centavos) },
+    ...(o.seguro_centavos > 0 ? [{ title: "Seguro do envio", quantity: 1, unit_price: emReais(o.seguro_centavos) }] : []),
   ];
 }
 

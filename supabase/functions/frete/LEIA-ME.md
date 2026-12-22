@@ -32,10 +32,12 @@ Erros do Melhor Envio aparecem em *Edge Functions → frete → Logs* (sem o tok
 - **O token vence**: o access_token do OAuth dura **30 dias** (o refresh_token, 45). A renovação
   automática ainda **não** foi feita: antes de vencer, gere um novo e troque o segredo
   `MELHOR_ENVIO_TOKEN`. Token vencido → o Melhor Envio recusa, a função responde `503 {"erro":"frete_indisponivel"}` e o site mostra "Cotação de frete indisponível" (não o frete de teste, que a `orcamento` recusaria com o token ativo).
-- **Seguro embutido no frete**: a cotação vai **sem valor declarado** (`insurance_value` 0) e não há opção de seguro no site.
+- **Seguro embutido no frete + seguro opcional**: a cotação vai **sem valor declarado** (`insurance_value` 0).
   A loja soma **30%** ao preço de cada opção devolvida pelo Melhor Envio, arredondado para o centavo
   (`embutirSeguro` em `_shared/cotacao.ts`, aplicado em `interpretarResposta`). Esse é o frete que a pessoa vê, que a
   `orcamento` recota (mesma conta) e que entra no total. O frete de teste (sem token) não leva o acréscimo.
+  Além disso, no carrinho há a caixa **"Adicionar seguro ao envio"**: soma **10% do frete** (já com os 30%), cobrado pela
+  loja (`seguroDoFrete` em `_shared/orcamento.ts`; o site mostra só o valor, sem o percentual).
 - **Medidas e pesos são provisórios**: todo produto conta como caixa 15×10×16 cm (largura×altura×comprimento; o mínimo dos Correios é 11×2×16), 0,3 kg.
   Para trocar, edite o topo de `supabase/functions/_shared/cotacao.ts` (`MEDIDAS_PADRAO` para todos,
   `MEDIDAS_POR_ID` para um produto específico) e publique de novo as funções `frete` **e** `orcamento`
