@@ -29,11 +29,11 @@
     $('ped-conteudo').hidden = qual !== 'ok';
   }
 
-  // Linha do banco coerente? (inteiros, itens somam o subtotal, total = subtotal + frete − desconto)
+  // Linha do banco coerente? (inteiros, itens somam o subtotal, total = subtotal + frete + seguro − desconto)
   function valido(p) {
     if (!p || typeof p !== 'object' || !MENSAGENS[p.status] || !Array.isArray(p.itens) || !p.itens.length) return false;
-    if (!inteiro(p.subtotal_centavos, 1) || !inteiro(p.frete_centavos, 0) || !inteiro(p.desconto_centavos, 0) || !inteiro(p.total_centavos, 1)) return false;
-    if (p.total_centavos !== p.subtotal_centavos + p.frete_centavos - p.desconto_centavos) return false;
+    if (!inteiro(p.subtotal_centavos, 1) || !inteiro(p.frete_centavos, 0) || !inteiro(p.seguro_centavos, 0) || !inteiro(p.desconto_centavos, 0) || !inteiro(p.total_centavos, 1)) return false;
+    if (p.total_centavos !== p.subtotal_centavos + p.frete_centavos + p.seguro_centavos - p.desconto_centavos) return false;
     return p.itens.every(i => i && typeof i.nome === 'string' && inteiro(i.preco_centavos, 1) && Number.isInteger(i.quantidade) && i.quantidade >= 1)
       && p.itens.reduce((t, i) => t + i.preco_centavos * i.quantidade, 0) === p.subtotal_centavos;
   }
@@ -49,6 +49,8 @@
     }));
     $('ped-subtotal').lastElementChild.textContent = brlC(p.subtotal_centavos);
     $('ped-frete').lastElementChild.textContent = brlC(p.frete_centavos);
+    $('ped-seguro').hidden = p.seguro_centavos === 0;
+    $('ped-seguro').lastElementChild.textContent = brlC(p.seguro_centavos);
     $('ped-desconto').hidden = p.desconto_centavos === 0;
     $('ped-desconto').lastElementChild.textContent = '− ' + brlC(p.desconto_centavos);
     $('ped-total').lastElementChild.textContent = brlC(p.total_centavos);
@@ -57,7 +59,7 @@
 
   async function ler(id) {
     const { data, error } = await window.sb.from('pedidos')
-      .select('id,status,itens,subtotal_centavos,frete_centavos,desconto_centavos,total_centavos').eq('id', id).maybeSingle();
+      .select('id,status,itens,subtotal_centavos,frete_centavos,seguro_centavos,desconto_centavos,total_centavos').eq('id', id).maybeSingle();
     return error ? undefined : data;   // undefined = falha de rede/servidor; null = não existe (ou não é desta conta)
   }
 

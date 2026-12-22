@@ -1096,7 +1096,8 @@ function orcamentoDe(corpo, { opcoes = OPCOES, somaFrete = 0 } = {}) {
     ? { id: 'teste', nome: 'Frete de teste', empresa: '', prazoMin: 7, prazoMax: 7, teste: true, preco_centavos: 5000 + somaFrete }
     : { id: o.id, nome: o.nome, empresa: o.empresa, prazoMin: o.prazoMin, prazoMax: o.prazoMax, teste: false, preco_centavos: Math.round(o.preco * 100) + somaFrete };
   frete.frete_alterado = frete.preco_centavos !== corpo.opcao.preco_centavos;
-  return { itens, subtotal_centavos: sub, frete, total_centavos: sub + frete.preco_centavos, calculado_em: '2026-12-09T12:00:00.000Z' };
+  const seguro = corpo.seguro ? Math.round(frete.preco_centavos * 10 / 100) : 0;
+  return { itens, subtotal_centavos: sub, frete, seguro_centavos: seguro, total_centavos: sub + frete.preco_centavos + seguro, calculado_em: '2026-12-09T12:00:00.000Z' };
 }
 const orcamentoOk = async r => ({ status: 200, contentType: 'application/json', body: JSON.stringify(orcamentoDe(r.request().postDataJSON())) });
 async function mockar(p, { viacep = viacepOk, frete = frete503, orcamento = orcamentoOk } = {}) {
@@ -1125,12 +1126,11 @@ async function buscarCep(p, cep = '01001-000') {
   await p.fill('#cep', cep);
   await p.click('#buscar-cep');
 }
-// CEP -> endereço -> número -> "Calcular frete" -> espera o resumo mudar
+// CEP -> endereço (o frete é cotado sozinho) -> número -> espera o resumo mudar
 async function calcularFrete(p, cep = '01001-000', numero = '99') {
   await buscarCep(p, cep);
   await p.locator('#endereco-bloco:not([hidden])').waitFor();
   await p.fill('#numero', numero);
-  await p.click('#calcular-frete');
   await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
 }
 
@@ -1283,8 +1283,8 @@ teste('checkout: logado, pede o orçamento ao servidor, cria o pedido versão 2 
   confere(req.headers.authorization === 'Bearer ' + JSON.parse(s).access_token, 'Authorization: ' + req.headers.authorization);
   confere(req.headers.apikey === 'sb_publishable_GrsuQ94DMZgfK481xfbOJQ_T4_Omgd-' && /application\/json/.test(req.headers['content-type']), 'cabeçalhos');
   confere(JSON.stringify(req.body) === JSON.stringify({ cep: '01001000', opcao: { id: 'teste', preco_centavos: 5000 },
-    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }] }), 'corpo: ' + JSON.stringify(req.body));
-  confere(!('seguro_centavos' in ped) && !('seguro' in ped), 'seguro: ' + JSON.stringify(ped));
+    itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], seguro: false }), 'corpo: ' + JSON.stringify(req.body));
+  confere(ped.seguro === false && ped.seguro_centavos === 0, 'seguro: ' + JSON.stringify(ped));
   confere(ped.versao === 2 && ped.cep === '01001000' && ped.subtotal_centavos === 25970 && ped.frete_centavos === 5000 && ped.total_centavos === 30970, JSON.stringify(ped));
   confere(!('subtotal' in ped) && !('total' in ped) && ped.calculado_em === '2026-12-09T12:00:00.000Z', 'campos: ' + JSON.stringify(ped));
   confere(JSON.stringify(ped.itens) === JSON.stringify([
@@ -1354,13 +1354,13 @@ teste('orçamento: 409 itens_mudaram avisa, redesenha a lista com o carrinho do 
   confere(await resumo(p, '#res-total') === 'R$ 319,70', 'total: ' + await resumo(p, '#res-total'));
 });
 
-teste('orçamento: 409 frete_mudou invalida o frete, pede novo cálculo e bloqueia o pagamento', async b => {
+teste('orçamento: 409 frete_mudou avisa e cota o frete de novo sozinho, sem criar pedido', async b => {
   const p = await prontoParaPagar(b, { orcamento: json(409, { erro: 'frete_mudou', mensagem: 'x' }) });
+  const antes = p.fretesPedidos.length;
   await p.click('#ir-pagamento');
-  await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() === '—');
-  confere((await erroTxt(p, '#frete-aviso')) === 'O frete mudou: calcule o frete de novo.', 'aviso: ' + await erroTxt(p, '#frete-aviso'));
-  confere(await p.locator('#ir-pagamento').isDisabled(), 'pagamento deveria ficar bloqueado');
-  confere(await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'frete guardado continua');
+  await toastCom(p, 'O frete mudou');
+  await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
+  confere(p.fretesPedidos.length === antes + 1, 'nova cotação: ' + p.fretesPedidos.length);
   confere((await pedidosGuardados(p)).length === 0 && p.url().includes('carrinho.html'), 'criou pedido / saiu');
 });
 
@@ -1524,7 +1524,7 @@ teste('checkout: logado com itens do navegador e conta vazia: a lista mostra os 
 // ---------- Pagamento (pagamento.html): resumo, Pix/cartão e ida ao Mercado Pago ----------
 const COD = 'PRISMA-AB12CD';
 const PEDIDO = { versao: 2, codigo: COD, itens: [{ id: SUP, nome: 'Suporte para Headset', preco_centavos: 8990, quantidade: 2 }, { id: VASO, nome: 'Vaso Geométrico', preco_centavos: 7990, quantidade: 1 }],
-  cep: '02859210', subtotal_centavos: 25970, frete_centavos: 5000, total_centavos: 30970, calculado_em: '2026-12-08T12:00:00.000Z', criado: '2026-12-08T12:00:00.000Z',
+  cep: '02859210', subtotal_centavos: 25970, frete_centavos: 5000, seguro: false, seguro_centavos: 0, total_centavos: 30970, calculado_em: '2026-12-08T12:00:00.000Z', criado: '2026-12-08T12:00:00.000Z',
   endereco: { logradouro: 'Rua I', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP' }, numero: '99', semNumero: false, complemento: 'Sala 01', observacoes: 'Deixar com o porteiro',
   opcao: { id: 'teste', nome: 'Frete de teste', empresa: '', preco_centavos: 5000, prazoMin: 7, prazoMax: 7, teste: true }, prazo: '7 dias úteis (exemplo)' };
 const PEDIDO_ANTIGO = { codigo: COD, itens: [{ id: SUP, nome: 'Suporte para Headset', preco: 100, quantidade: 2 }], cep: '01001000', subtotal: 200, frete: 50, total: 250, criado: '2026-12-08T12:00:00.000Z' };
@@ -1575,7 +1575,7 @@ async function pagar(b, resposta, metodo = 'pix') {
 teste('pagamento: pagar com Pix manda só cep, frete, itens, método e endereço, e abre o link do Mercado Pago', async b => {
   const { p, corpos } = await pagar(b, { status: 200, contentType: 'application/json', body: JSON.stringify({ pedido: UUID_PED, total_centavos: 29671, checkout_url: 'https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORD1' }) });
   await p.waitForURL(/mercadopago\.com\.br\/checkout/);
-  confere(JSON.stringify(corpos[0]) === JSON.stringify({ cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], metodo: 'pix',
+  confere(JSON.stringify(corpos[0]) === JSON.stringify({ cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], seguro: false, metodo: 'pix',
     entrega: { logradouro: 'Rua I', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', numero: '99', semNumero: false, complemento: 'Sala 01', observacoes: 'Deixar com o porteiro' } }), 'corpo: ' + JSON.stringify(corpos[0]));
 });
 teste('pagamento: link de fora do Mercado Pago, 409, 502 e rede caída mostram erro e não saem da página', async b => {
@@ -1598,7 +1598,7 @@ teste('pagamento: 401 leva ao login', async b => {
 
 // ---------- Resultado do pedido (pedido.html): status vem do banco ----------
 const PED_BANCO = (status, extra = {}) => ({ id: UUID_PED, status, itens: [{ id: SUP, nome: 'Suporte para Headset', preco_centavos: 8990, quantidade: 2 }], subtotal_centavos: 17980,
-  frete_centavos: 5000, desconto_centavos: 899, total_centavos: 22081, ...extra });
+  frete_centavos: 5000, seguro_centavos: 0, desconto_centavos: 899, total_centavos: 22081, ...extra });
 async function abrirPedido(b, linhas, { query = 'pedido=' + UUID_PED, itens = [{ produto: SUP, quantidade: 2 }] } = {}) {
   const sv = servidorCarrinho(itens);
   const fila = [...linhas];
@@ -1614,6 +1614,14 @@ teste('pedido: pago mostra os valores do banco e só então esvazia o carrinho',
   confere(await resumo(p, '#ped-total') === 'Total R$ 220,81' && await resumo(p, '#ped-desconto') === 'Desconto Pix − R$ 8,99', await resumo(p, '#ped-total'));
   await p.waitForTimeout(500);
   confere(sv.itens.length === 0 && sv.definir.length === 1, 'carrinho não foi esvaziado: ' + JSON.stringify(sv.definir));
+});
+teste('pedido: seguro do banco aparece na sua linha e entra no total; sem seguro a linha some', async b => {
+  const { p } = await abrirPedido(b, [PED_BANCO('pago', { seguro_centavos: 500, total_centavos: 22581 })]);
+  await p.locator('#ped-conteudo:not([hidden])').waitFor();
+  confere(await resumo(p, '#ped-seguro') === 'Seguro do envio R$ 5,00' && await resumo(p, '#ped-total') === 'Total R$ 225,81', await resumo(p, '#ped-total'));
+  const { p: q } = await abrirPedido(b, [PED_BANCO('pago')]);
+  await q.locator('#ped-conteudo:not([hidden])').waitFor();
+  confere(await q.locator('#ped-seguro').isHidden(), 'linha de seguro sem seguro');
 });
 teste('pedido: aguardando não esvazia o carrinho e passa a pago quando o webhook grava', async b => {
   const { p, sv } = await abrirPedido(b, [PED_BANCO('aguardando'), PED_BANCO('pago')]);
@@ -1743,10 +1751,12 @@ async function endereco(p, numero = '99') {
   await p.locator('#endereco-bloco:not([hidden])').waitFor();
   if (numero !== null) await p.fill('#numero', numero);
 }
-// clica e espera o estado assentar: botão de volta a "Calcular frete" e (frete mostrado ou mensagem de erro)
-const assentou = () => document.getElementById('calcular-frete').textContent === 'Calcular frete' && !document.getElementById('calcular-frete').disabled
-  && (document.getElementById('res-frete').textContent.trim() !== '—' || document.getElementById('frete-erro').textContent.trim() !== '' || document.getElementById('numero-erro').textContent.trim() !== '');
-const clicarCalcular = async p => { await p.click('#calcular-frete'); await p.waitForFunction(assentou); };
+// espera a cotação automática (depois do Buscar CEP) assentar: frete mostrado ou mensagem de erro
+const assentou = () => document.getElementById('frete-aviso').textContent !== 'Calculando o frete…'
+  && (document.getElementById('res-frete').textContent.trim() !== '—' || document.getElementById('frete-erro').textContent.trim() !== '');
+const esperarFrete = p => p.waitForFunction(assentou);
+// "Ir para o pagamento" é onde o número é conferido agora
+const clicarPagar = async p => { await esperarFrete(p); await p.click('#ir-pagamento'); };
 
 teste('endereço: CEP não encontrado ("true" string ou booleano), erro 400 e rede mostram a mensagem certa e não abrem os campos', async b => {
   const casos = [
@@ -1767,7 +1777,7 @@ teste('endereço: CEP não encontrado ("true" string ou booleano), erro 400 e re
 });
 
 teste('endereço: sucesso mostra rua, bairro e cidade/UF como texto; máscara 00000-000; Enter busca; URL do ViaCEP com 8 dígitos', async b => {
-  const p = await comEndereco(b);
+  const p = await comEndereco(b, { frete: freteReal });
   await p.locator('#cep').pressSequentially('02859210');
   confere(await p.inputValue('#cep') === '02859-210', 'máscara: ' + await p.inputValue('#cep'));
   await p.locator('#cep').press('Enter');
@@ -1776,7 +1786,7 @@ teste('endereço: sucesso mostra rua, bairro e cidade/UF como texto; máscara 00
   confere(t.includes('Rua I') && t.includes('Jardim Vitória Régia (Zona Norte)') && t.includes('São Paulo/SP'), 'endereço: ' + t);
   confere(p.cepsPedidos.length === 1 && p.cepsPedidos[0] === 'https://viacep.com.br/ws/02859210/json/', 'URL: ' + p.cepsPedidos);
   confere(await p.locator('#endereco-bloco input, #endereco-bloco textarea').count() === 0, 'bloco do endereço não deve ter campos editáveis');
-  for (const id of ['#numero', '#sem-numero', '#complemento', '#observacoes', '#calcular-frete']) confere(await p.locator(id).isVisible(), 'campo visível: ' + id);
+  for (const id of ['#numero', '#sem-numero', '#complemento', '#observacoes']) confere(await p.locator(id).isVisible(), 'campo visível: ' + id);
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
 });
 
@@ -1790,32 +1800,29 @@ teste('endereço: HTML vindo do ViaCEP aparece como texto; CEP de cidade inteira
   await endereco(p, null);
   const t = await resumo(p, '#endereco-bloco');
   confere(t.includes('São Paulo/SP') && !t.includes('Rua I'), 'resumo: ' + t);
-  await clicarCalcular(p);
+  await clicarPagar(p);
   confere((await erroTxt(p, '#numero-erro')).includes('Informe o número'), 'pede número');
 });
 
-teste('endereço: número obrigatório; "Sem número (S/N)" desabilita e esvazia; desmarcar volta a exigir', async b => {
+teste('endereço: número obrigatório ao ir para o pagamento; "Sem número (S/N)" desabilita e esvazia; desmarcar volta a exigir', async b => {
   const p = await comEndereco(b);
   await endereco(p, null);
-  await clicarCalcular(p);
+  await clicarPagar(p);
   confere(await erroTxt(p, '#numero-erro') === 'Informe o número ou marque Sem número.', 'erro: ' + await erroTxt(p, '#numero-erro'));
   confere(await p.locator('#numero').getAttribute('aria-invalid') === 'true' && (await p.locator('#numero').getAttribute('aria-describedby')).includes('numero-erro'), 'aria');
-  confere(p.fretesPedidos.length === 0, 'chamou o frete sem número');
+  confere(p.url().includes('carrinho.html') && p.orcamentosPedidos.length === 0, 'seguiu sem número');
   await p.fill('#numero', '99-A');
+  confere(await erroTxt(p, '#numero-erro') === '', 'erro some ao digitar');
   await p.check('#sem-numero');
   confere(await p.locator('#numero').isDisabled() && await p.inputValue('#numero') === '', 'deveria desabilitar e esvaziar');
-  confere(await erroTxt(p, '#numero-erro') === '', 'erro some ao marcar');
-  await clicarCalcular(p);
-  await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
   const f = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
   confere(f.semNumero === true && f.numero === '', 'guardado: ' + JSON.stringify(f));
   await p.uncheck('#sem-numero');
   confere(!(await p.locator('#numero').isDisabled()), 'deveria reabilitar');
-  confere(await p.locator('#ir-pagamento').isDisabled(), 'mudar S/N deveria invalidar o frete');
-  await clicarCalcular(p);
+  confere(!(await p.locator('#ir-pagamento').isDisabled()), 'S/N não muda o frete');
+  await p.click('#ir-pagamento');
   confere((await erroTxt(p, '#numero-erro')).includes('Informe o número'), 'volta a exigir');
   await p.fill('#numero', '  12  ');
-  await clicarCalcular(p);
   const g = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
   confere(g.numero === '12' && g.semNumero === false, 'número aparado: ' + JSON.stringify(g));
 });
@@ -1825,11 +1832,10 @@ teste('endereço: número aceita "99-A" mas rejeita símbolos; limite de 10; com
   await endereco(p, null);
   confere(await p.locator('#numero').getAttribute('maxlength') === '10', 'maxlength número');
   await p.fill('#numero', '9<9>');
-  await clicarCalcular(p);
-  confere((await erroTxt(p, '#numero-erro')) !== '' && p.fretesPedidos.length === 0, 'aceitou símbolos');
+  await clicarPagar(p);
+  confere((await erroTxt(p, '#numero-erro')) !== '' && p.orcamentosPedidos.length === 0, 'aceitou símbolos');
   await p.fill('#numero', '99-A');
-  await clicarCalcular(p);
-  confere(await erroTxt(p, '#numero-erro') === '' && p.fretesPedidos.length === 1, 'não aceitou 99-A');
+  confere(await erroTxt(p, '#numero-erro') === '' && JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete'))).numero === '99-A', 'não aceitou 99-A');
   confere(await p.locator('#complemento').getAttribute('maxlength') === '60', 'maxlength complemento');
   await p.locator('#complemento').pressSequentially('c'.repeat(70));
   confere((await p.inputValue('#complemento')).length === 60, 'complemento passou de 60');
@@ -1844,7 +1850,6 @@ teste('endereço: número aceita "99-A" mas rejeita símbolos; limite de 10; com
 teste('frete: cotação real mostra as opções (rádio), a mais barata marcada e a mais cara por último; escolher outra muda o total', async b => {
   const p = await comEndereco(b, { frete: freteReal });
   await endereco(p);
-  await clicarCalcular(p);
   await p.locator('#frete-opcoes input[type=radio]').first().waitFor();
   const rot = (await p.locator('#frete-opcoes label').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
   confere(rot.length === 3, 'opções: ' + rot.length);
@@ -1873,7 +1878,6 @@ teste('frete: sem token do Melhor Envio (503 "frete_teste") vira o frete de test
   for (const frete of [frete503]) {
     const p = await comEndereco(b, { frete });
     await endereco(p);
-    await clicarCalcular(p);
     await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
     confere((await erroTxt(p, '#frete-aviso')) === 'Cotação real indisponível no momento — valor de teste.', 'aviso: ' + await erroTxt(p, '#frete-aviso'));
     const rot = (await p.locator('#frete-opcoes label').allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
@@ -1889,7 +1893,6 @@ teste('frete: token vencido (503 "frete_indisponivel"), 502 "frete_falhou", rede
   for (const frete of [freteForaDoAr, json(502, { erro: 'frete_falhou', mensagem: 'x' }), ABORTA, json(200, { lixo: 1 })]) {
     const p = await comEndereco(b, { frete });
     await endereco(p);
-    await clicarCalcular(p);
     await p.waitForFunction(() => document.getElementById('frete-erro').textContent.trim() !== '');
     confere((await erroTxt(p, '#frete-erro')).includes('Cotação de frete indisponível'), 'mensagem: ' + await erroTxt(p, '#frete-erro'));
     confere(await resumo(p, '#res-frete') === '—' && await p.locator('#frete-opcoes input').count() === 0, 'mostrou frete');
@@ -1903,7 +1906,6 @@ teste('frete: "sem_opcoes" e erro 400 mostram a mensagem da função, sem frete 
                               [json(400, { erro: 'CEP inválido.' }), 'Confira o CEP e tente de novo.']]) {
     const p = await comEndereco(b, { frete });
     await endereco(p);
-    await clicarCalcular(p);
     await p.waitForFunction(() => document.getElementById('frete-erro').textContent.trim() !== '');
     confere(await erroTxt(p, '#frete-erro') === msg, 'mensagem: ' + await erroTxt(p, '#frete-erro'));
     confere(await resumo(p, '#res-frete') === '—' && await p.locator('#frete-opcoes input').count() === 0, 'mostrou frete');
@@ -1912,53 +1914,47 @@ teste('frete: "sem_opcoes" e erro 400 mostram a mensagem da função, sem frete 
   }
 });
 
-teste('frete: mudar CEP, número, complemento ou S/N invalida; só observações não invalida', async b => {
+teste('frete: só mudar o CEP invalida; número, complemento, S/N e observações só atualizam o que está guardado', async b => {
   const p = await comEndereco(b, { frete: freteReal });
   await endereco(p);
-  await clicarCalcular(p);
   await p.locator('#frete-opcoes input').first().waitFor();
   const valido = async () => !(await p.locator('#ir-pagamento').isDisabled()) && await p.evaluate(() => sessionStorage.getItem('prisma-frete')) !== null;
+  const guardado = async () => JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
   await p.fill('#observacoes', 'deixar na portaria');
-  confere(await valido(), 'observações não deveria invalidar');
-  confere(JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete'))).observacoes === 'deixar na portaria', 'observações não foram guardadas');
-  confere(await resumo(p, '#res-total') === 'R$ 212,30', 'total some com observações');
   await p.fill('#complemento', 'Sala 3');
-  confere(!(await valido()) && await resumo(p, '#res-frete') === '—', 'complemento deveria invalidar');
-  confere((await erroTxt(p, '#frete-aviso')).includes('calcule o frete de novo'), 'aviso: ' + await erroTxt(p, '#frete-aviso'));
-  await clicarCalcular(p);
-  confere(await valido(), 'recalculou');
   await p.fill('#numero', '100');
-  confere(!(await valido()), 'número deveria invalidar');
-  await clicarCalcular(p);
-  confere(await valido(), 'recalculou 2');
+  confere(await valido() && await resumo(p, '#res-total') === 'R$ 212,30', 'campos do endereço não deveriam invalidar');
+  const g = await guardado();
+  confere(g.observacoes === 'deixar na portaria' && g.complemento === 'Sala 3' && g.numero === '100', 'guardado: ' + JSON.stringify(g));
+  await p.check('#sem-numero');
+  confere(await valido() && (await guardado()).semNumero === true, 'S/N');
+  confere(p.fretesPedidos.length === 1, 'cotou de novo sem precisar: ' + p.fretesPedidos.length);
   await p.fill('#cep', '02859-21');
   confere(!(await valido()), 'CEP deveria invalidar');
   confere(await p.locator('#endereco-bloco').isVisible() && (await resumo(p, '#endereco-bloco')).includes('Rua I'), 'endereço antigo deveria continuar visível');
-  confere(await p.locator('#ir-pagamento').isDisabled(), 'pagamento');
+  confere((await erroTxt(p, '#frete-aviso')).includes('Buscar CEP'), 'aviso: ' + await erroTxt(p, '#frete-aviso'));
 });
 
-teste('frete: mudar a quantidade invalida a cotação real ("Itens mudaram"), mas não o frete de teste', async b => {
+teste('frete: mudar a quantidade cota de novo sozinho (cotação real), mas não o frete de teste', async b => {
   let p = await comEndereco(b, { frete: freteReal });
   await endereco(p);
-  await clicarCalcular(p);
   await p.locator('#frete-opcoes input').first().waitFor();
   await p.locator('.item-mais').click();
   await p.waitForFunction(() => document.querySelector('.item-qtd-valor')?.textContent === '3');
-  confere((await erroTxt(p, '#frete-aviso')) === 'Itens mudaram: calcule o frete de novo.', 'aviso: ' + await erroTxt(p, '#frete-aviso'));
-  confere(await resumo(p, '#res-frete') === '—' && await p.locator('#ir-pagamento').isDisabled(), 'frete continua');
-  confere(await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'frete guardado continua');
-  confere(await p.locator('#endereco-bloco').isVisible() && await p.inputValue('#numero') === '99', 'endereço/número deveriam ficar');
-  await clicarCalcular(p);
+  await esperarFrete(p);
   confere(p.fretesPedidos.length === 2 && p.fretesPedidos[1].body.itens[0].quantidade === 3, 'nova cotação com 3: ' + JSON.stringify(p.fretesPedidos.map(x => x.body)));
+  confere(await resumo(p, '#res-frete') !== '—' && !(await p.locator('#ir-pagamento').isDisabled()), 'frete deveria voltar');
+  confere(JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete'))).assinatura === SUP + ':3', 'assinatura nova');
+  confere(await p.locator('#endereco-bloco').isVisible() && await p.inputValue('#numero') === '99', 'endereço/número deveriam ficar');
   await p.context().close();
   p = await comEndereco(b, { frete: frete503 });
   await endereco(p);
-  await clicarCalcular(p);
   await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
   await p.locator('.item-mais').click();
   await p.waitForFunction(() => document.querySelector('.item-qtd-valor')?.textContent === '3');
   confere(await resumo(p, '#res-frete') === 'R$ 50,00 (valor de teste)' && !(await p.locator('#ir-pagamento').isDisabled()), 'frete de teste deveria continuar');
   confere(await resumo(p, '#res-total') === 'R$ 319,70', 'total: ' + await resumo(p, '#res-total'));
+  confere(p.fretesPedidos.length === 1, 'frete de teste não precisa cotar de novo');
 });
 
 teste('frete: endereço, número, complemento, observações e opção escolhida sobrevivem ao recarregar', async b => {
@@ -1966,8 +1962,8 @@ teste('frete: endereço, número, complemento, observações e opção escolhida
   await endereco(p, '99-A');
   await p.fill('#complemento', 'Sala 01');
   await p.fill('#observacoes', 'Tocar duas vezes');
-  await clicarCalcular(p);
   await p.locator('#frete-opcoes label').nth(2).click();
+  await p.fill('#observacoes', 'Tocar duas vezes');   // guarda de novo depois da cotação
   await p.reload(); await p.locator('#carrinho-itens li').waitFor();
   confere((await resumo(p, '#endereco-bloco')).includes('Rua I'), 'endereço: ' + await resumo(p, '#endereco-bloco'));
   confere(await p.inputValue('#numero') === '99-A' && await p.inputValue('#complemento') === 'Sala 01' && await p.inputValue('#observacoes') === 'Tocar duas vezes', 'campos');
@@ -1976,7 +1972,7 @@ teste('frete: endereço, número, complemento, observações e opção escolhida
   confere(await resumo(p, '#res-total') === 'R$ 228,70', 'total: ' + await resumo(p, '#res-total'));
   confere(!(await p.locator('#ir-pagamento').isDisabled()), 'pagamento');
   // marcado como sem número também volta marcado
-  await p.check('#sem-numero'); await clicarCalcular(p);
+  await p.check('#sem-numero');
   await p.reload(); await p.locator('#carrinho-itens li').waitFor();
   confere(await p.isChecked('#sem-numero') && await p.locator('#numero').isDisabled(), 'S/N não restaurado');
 });
@@ -2003,7 +1999,6 @@ teste('endereço: pedido guarda endereço, número, opção e prazo; pagamento m
   await endereco(p, '99-A');
   await p.fill('#complemento', 'Sala 01 <b>x</b>');
   await p.fill('#observacoes', '<img src=x onerror="window.__xss=1"> deixar na portaria');
-  await clicarCalcular(p);
   await p.locator('#frete-opcoes label').nth(2).click();
   await p.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 15000 });   // um aviso fixo pode cobrir o botão
   await p.click('#ir-pagamento');
@@ -2023,13 +2018,48 @@ teste('endereço: pedido guarda endereço, número, opção e prazo; pagamento m
   confere(p.erros.length === 0, 'erros: ' + p.erros.join(' | '));
 });
 
-// ---------- Seguro embutido no frete (30%): não há mais opção de seguro ----------
-teste('seguro: sem caixa nem linha de seguro no carrinho e no pagamento', async b => {
-  const p = await comEndereco(b);
-  confere(await p.locator('#seguro, #res-seguro-linha').count() === 0 && !(await p.locator('main').innerText()).toLowerCase().includes('seguro'), 'carrinho mostra seguro');
+// ---------- Seguro opcional: 10% do frete (o frete já traz 30% embutidos) ----------
+teste('seguro: caixa só aparece com frete, mostra só o valor (sem %), soma no total, vai ao orçamento e sobrevive ao recarregar', async b => {
+  const p = await comEndereco(b, { frete: freteReal });
+  confere(await p.locator('#seguro-bloco').isHidden(), 'caixa antes do frete');
+  await endereco(p);
+  await p.locator('#frete-opcoes input').first().waitFor();
+  const rot = await resumo(p, '#seguro-bloco');
+  confere(rot === 'Adicionar seguro ao envio (+ R$ 3,25)' && !rot.includes('%'), 'rótulo: ' + rot);
+  confere(!(await p.isChecked('#seguro')) && await p.locator('#res-seguro-linha').isHidden(), 'marcado por padrão');
+  await p.check('#seguro');
+  confere(await resumo(p, '#res-seguro-linha') === 'Seguro do envio R$ 3,25' && await resumo(p, '#res-total') === 'R$ 215,55', 'total: ' + await resumo(p, '#res-total'));
+  await p.locator('#frete-opcoes label').nth(2).click();   // SEDEX 48,90 → seguro 4,89
+  confere(await resumo(p, '#seguro-bloco') === 'Adicionar seguro ao envio (+ R$ 4,89)' && await resumo(p, '#res-total') === 'R$ 233,59', 'total: ' + await resumo(p, '#res-total'));
+  await p.reload(); await p.locator('#carrinho-itens li').waitFor();
+  confere(await p.isChecked('#seguro') && await resumo(p, '#res-total') === 'R$ 233,59', 'não sobreviveu');
+  await p.uncheck('#seguro');
+  confere(await p.locator('#res-seguro-linha').isHidden() && await resumo(p, '#res-total') === 'R$ 228,70', 'desmarcar');
+  confere(JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete'))).seguro === false, 'guardado');
+});
+
+teste('seguro: pedido leva seguro ao orçamento e ao pagamento (linha e totais); seguro que não bate com o frete é recusado', async b => {
+  const sv = servidorCarrinho([{ produto: SUP, quantidade: 2 }]);
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: sv.rotas });
+  await abrirCarrinho(p, null);
+  await mockar(p, { frete: freteReal });
+  await endereco(p);
+  await p.locator('#frete-opcoes input').first().waitFor();
+  await p.check('#seguro');
+  await p.click('#ir-pagamento');
+  await p.waitForURL(/pagamento\.html\?pedido=PRISMA-[A-Z0-9]{6}$/);
+  confere(p.orcamentosPedidos.at(-1).body.seguro === true, 'corpo: ' + JSON.stringify(p.orcamentosPedidos.at(-1).body));
+  const ped = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-pedido-' + new URL(location.href).searchParams.get('pedido'))));
+  confere(ped.seguro === true && ped.seguro_centavos === 325 && ped.total_centavos === 21555, 'snapshot: ' + JSON.stringify(ped));
+  await p.locator('#pag-resumo').waitFor();
+  confere(await resumo(p, '#pag-seguro') === 'Seguro do envio R$ 3,25', 'linha: ' + await resumo(p, '#pag-seguro'));
+  confere(await resumo(p, '#pag-total-cartao') === 'Total R$ 215,55' && await resumo(p, '#pag-total-pix') === 'Total R$ 206,56', await resumo(p, '#pag-total-pix'));
   const q = await pagLogado(b);
-  await abrirPagamento(q, { pedido: PEDIDO });
-  confere(await q.locator('#pag-seguro').count() === 0 && !(await q.locator('#pag-resumo').innerText()).includes('Seguro'), 'pagamento mostra seguro');
+  await abrirPagamento(q, { pedido: { ...PEDIDO, seguro: true, seguro_centavos: 999, total_centavos: 30970 + 999 } });
+  confere(await q.locator('#pag-nao-encontrado').isVisible(), 'aceitou seguro errado');
+  const r = await pagLogado(b);
+  await abrirPagamento(r, { pedido: PEDIDO });
+  confere(await r.locator('#pag-seguro').isHidden(), 'linha de seguro sem seguro');
 });
 
 teste('pagamento: Entrega mostra "S/N", omite complemento e observações vazios e o prazo de teste', async b => {
@@ -2052,7 +2082,7 @@ teste('endereço: sair da conta limpa CEP, endereço, campos e opções da tela 
   await abrirCarrinho(p, null);
   await mockar(p, { frete: freteReal });
   await endereco(p);
-  await p.fill('#observacoes', 'oi'); await clicarCalcular(p);
+  await p.fill('#observacoes', 'oi'); await esperarFrete(p);
   await sairPeloMenu(p);
   await p.waitForFunction(() => document.getElementById('numero').value === '');
   confere(await p.inputValue('#cep') === '' && await p.inputValue('#observacoes') === '' && await erroTxt(p, '#obs-contador') === '0/300', 'campos');
@@ -2096,10 +2126,11 @@ teste('endereço: controles novos têm foco visível e estado desabilitado visí
   confere(Number(op) < 1, 'campo desabilitado sem estilo: ' + op);
 });
 
-teste('frete: clique em Calcular frete sem confirmar o CEP pede para buscar o CEP', async b => {
+teste('frete: só digitar o CEP não mostra campos nem cota; não existe mais botão Calcular frete', async b => {
   const p = await comEndereco(b);
   await p.fill('#cep', '02859-210');
-  confere(await p.locator('#numero').isHidden() && await p.locator('#calcular-frete').isHidden(), 'campos antes da busca');
+  confere(await p.locator('#numero').isHidden() && await p.locator('#calcular-frete').count() === 0, 'campos antes da busca');
+  confere(p.fretesPedidos.length === 0, 'cotou sem buscar o CEP');
 });
 
 
@@ -2107,69 +2138,63 @@ teste('frete: clique em Calcular frete sem confirmar o CEP pede para buscar o CE
 const frete600 = json(200, { opcoes: OPCOES }, 600);
 async function assentarCorrida(p) {
   await p.waitForTimeout(1000);   // a resposta atrasada (600 ms) já chegou
-  const b = p.locator('#calcular-frete');
-  confere(!(await b.isDisabled()) && (await b.textContent()) === 'Calcular frete', 'botão preso: ' + await b.textContent());
   confere(await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'frete guardado de cotação velha: ' + await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
   confere(await p.locator('#ir-pagamento').isDisabled() && await resumo(p, '#res-frete') === '—', 'pagamento/frete liberados');
   confere(await p.locator('#frete-opcoes input').count() === 0, 'opções da cotação velha na tela');
+  confere((await erroTxt(p, '#frete-aviso')) !== 'Calculando o frete…', 'aviso de cálculo preso');
 }
 
-teste('corrida: trocar o CEP (e buscar) durante a primeira cotação descarta a resposta e libera o botão', async b => {
+teste('corrida: buscar outro CEP durante a primeira cotação descarta a resposta velha e fica com a nova', async b => {
   const p = await comEndereco(b, { frete: frete600 });
   await endereco(p);
-  await p.click('#calcular-frete');
   await p.fill('#cep', '01001-000');
   await p.click('#buscar-cep');
-  await p.waitForFunction(() => document.getElementById('buscar-cep').textContent === 'Buscar CEP');
-  await assentarCorrida(p);
-  confere(p.fretesPedidos.length === 1, 'cotações: ' + p.fretesPedidos.length);
-});
-
-teste('corrida: apagar o número durante a cotação descarta a resposta (nunca guarda número vazio sem S/N)', async b => {
-  const p = await comEndereco(b, { frete: frete600 });
-  await endereco(p);
-  await p.click('#calcular-frete');
-  await p.fill('#numero', '');
-  await assentarCorrida(p);
-  await p.click('#calcular-frete');   // o botão funciona de novo e pede o número
-  confere((await erroTxt(p, '#numero-erro')).includes('Informe o número'), 'pede número');
-});
-
-teste('corrida: mudar a quantidade durante a cotação descarta a resposta', async b => {
-  const p = await comEndereco(b, { frete: frete600 });
-  await endereco(p);
-  await p.click('#calcular-frete');
-  await p.locator('.item-mais').click();
-  await assentarCorrida(p);
-  confere((await erroTxt(p, '#frete-aviso')) === 'Itens mudaram: calcule o frete de novo.', 'aviso: ' + await erroTxt(p, '#frete-aviso'));
-});
-
-teste('corrida: Enter e clique funcionam de novo depois de uma cotação descartada', async b => {
-  const p = await comEndereco(b, { frete: frete600 });
-  await endereco(p);
-  await p.click('#calcular-frete');
-  await p.fill('#complemento', 'Sala 9');
-  await p.waitForTimeout(100);
-  await p.locator('#numero').press('Enter');
-  await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
+  await p.waitForTimeout(1500);
+  confere(p.fretesPedidos.length === 2 && p.fretesPedidos[1].body.cep === '01001000', 'cotações: ' + JSON.stringify(p.fretesPedidos.map(x => x.body.cep)));
   const f = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
-  confere(f.complemento === 'Sala 9' && f.numero === '99', 'guardou: ' + JSON.stringify(f));
+  confere(f && f.cep === '01001000', 'guardou o CEP velho: ' + JSON.stringify(f));
 });
 
-teste('frete: cotação real guardada vale só para os mesmos itens (mudou o carrinho antes de recarregar → invalida); frete de teste continua', async b => {
+teste('corrida: editar o CEP durante a cotação descarta a resposta', async b => {
+  const p = await comEndereco(b, { frete: frete600 });
+  await endereco(p);
+  await p.fill('#cep', '01001-00');
+  await assentarCorrida(p);
+});
+
+teste('corrida: mudar a quantidade durante a cotação descarta a resposta e cota de novo com os itens novos', async b => {
+  const p = await comEndereco(b, { frete: frete600 });
+  await endereco(p);
+  await p.locator('.item-mais').click();
+  await p.waitForTimeout(2000);
+  const f = JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete')));
+  confere(f && f.assinatura === SUP + ':3', 'guardou cotação dos itens velhos: ' + JSON.stringify(f));
+  confere(p.fretesPedidos.at(-1).body.itens[0].quantidade === 3, 'última cotação: ' + JSON.stringify(p.fretesPedidos.map(x => x.body)));
+});
+
+teste('corrida: Enter no número não envia nada e não cota de novo', async b => {
+  const p = await comEndereco(b, { frete: frete600 });
+  await endereco(p);
+  await esperarFrete(p);
+  await p.locator('#numero').press('Enter');
+  await p.waitForTimeout(300);
+  confere(p.fretesPedidos.length === 1 && p.url().includes('carrinho.html'), 'Enter cotou/enviou: ' + p.fretesPedidos.length);
+});
+
+teste('frete: cotação real guardada vale só para os mesmos itens (mudou o carrinho antes de recarregar → cota de novo); frete de teste continua', async b => {
   let p = await comEndereco(b, { frete: freteReal });
   await endereco(p);
-  await clicarCalcular(p);
+  await esperarFrete(p);
   await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [CHAVE_CARRINHO, [{ id: SUP, quantidade: 3 }]]);
   await p.reload(); await p.locator('#carrinho-itens li').waitFor();
-  confere(await resumo(p, '#res-frete') === '—' && await p.locator('#ir-pagamento').isDisabled(), 'cotação velha aceita');
-  confere(await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'frete velho continua guardado');
-  confere((await erroTxt(p, '#frete-aviso')) === 'Itens mudaram: calcule o frete de novo.', 'aviso: ' + await erroTxt(p, '#frete-aviso'));
+  await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
+  confere(p.fretesPedidos.length === 2 && p.fretesPedidos[1].body.itens[0].quantidade === 3, 'cotação nova: ' + JSON.stringify(p.fretesPedidos.map(x => x.body)));
+  confere(JSON.parse(await p.evaluate(() => sessionStorage.getItem('prisma-frete'))).assinatura === SUP + ':3', 'frete velho continua guardado');
   confere(await p.inputValue('#numero') === '99' && await p.locator('#endereco-bloco').isVisible(), 'endereço deveria ficar');
   await p.context().close();
   p = await comEndereco(b, { frete: frete503 });
   await endereco(p);
-  await clicarCalcular(p);
+  await esperarFrete(p);
   await p.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [CHAVE_CARRINHO, [{ id: SUP, quantidade: 3 }]]);
   await p.reload(); await p.locator('#carrinho-itens li').waitFor();
   confere(await resumo(p, '#res-frete') === 'R$ 50,00 (valor de teste)' && !(await p.locator('#ir-pagamento').isDisabled()), 'frete de teste deveria continuar');
@@ -2178,7 +2203,7 @@ teste('frete: cotação real guardada vale só para os mesmos itens (mudou o car
 teste('endereço: falha ao buscar de novo o mesmo CEP mantém endereço e frete; CEP diferente que falha esconde o endereço e bloqueia o pagamento', async b => {
   const p = await comEndereco(b);
   await endereco(p);
-  await clicarCalcular(p);
+  await esperarFrete(p);
   await mockar(p, { viacep: viacep400 });
   await p.click('#buscar-cep');
   await p.waitForFunction(() => document.getElementById('cep-erro').textContent.trim() !== '');
@@ -2193,25 +2218,25 @@ teste('endereço: falha ao buscar de novo o mesmo CEP mantém endereço e frete;
 teste('frete: opção sem id é descartada; as válidas continuam', async b => {
   const p = await comEndereco(b, { frete: json(200, { opcoes: [{ nome: 'SemId', empresa: 'X', preco: 10, prazoMin: 1, prazoMax: 2 }, OPCOES[0]] }) });
   await endereco(p);
-  await clicarCalcular(p);
+  await p.locator('#frete-opcoes label').first().waitFor();
   const rot = (await p.locator('#frete-opcoes label').allInnerTexts()).join('|');
   confere(!rot.includes('SemId') && rot.includes('PAC'), 'opções: ' + rot);
 });
 
-teste('endereço: celular: Calcular frete visível sob o cabeçalho fixo ao rolar e clique de verdade funciona', async b => {
+teste('endereço: celular: Ir para o pagamento visível sob o cabeçalho fixo ao rolar e clique de verdade confere o número', async b => {
   const p = await comEndereco(b, { tela: 'celular', frete: freteReal });
   await p.setViewportSize({ width: 375, height: 700 });
-  await endereco(p);
-  await p.evaluate(() => { const e = document.getElementById('calcular-frete'); e.scrollIntoView({ block: 'start', behavior: 'instant' }); });
+  await endereco(p, null);
+  await esperarFrete(p);
+  await p.evaluate(() => { const e = document.getElementById('ir-pagamento'); e.scrollIntoView({ block: 'start', behavior: 'instant' }); });
   await p.waitForTimeout(200);
   const topo = await p.evaluate(() => {
-    const e = document.getElementById('calcular-frete'), r = e.getBoundingClientRect();
+    const e = document.getElementById('ir-pagamento'), r = e.getBoundingClientRect();
     return { y: r.top, ok: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e, h: document.querySelector('header').getBoundingClientRect().height };
   });
   confere(topo.ok && topo.y >= topo.h, `botão sob o cabeçalho: top=${topo.y} header=${topo.h}`);
-  await p.fill('#numero', '99');
-  await p.click('#calcular-frete');   // clique real, sem Enter
-  await p.waitForFunction(() => document.getElementById('res-frete').textContent.trim() !== '—');
+  await p.click('#ir-pagamento');   // clique real, sem Enter
+  confere((await erroTxt(p, '#numero-erro')).includes('Informe o número'), 'pede número');
 });
 
 // ---------- Revisão final: sair/entrar, várias abas, volta, falhas ----------

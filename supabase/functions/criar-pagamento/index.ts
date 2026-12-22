@@ -1,5 +1,5 @@
 // Edge Function "criar-pagamento" (verify_jwt = true): cria o pedido e o link de pagamento no Mercado Pago.
-// Entrada: POST {cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}], metodo:"pix"|"cartao"} com o token da pessoa.
+// Entrada: POST {cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}], seguro?: boolean, metodo:"pix"|"cartao", entrega} com o token da pessoa.
 // Tudo é recalculado aqui (carrinho e preços do banco, frete cotado de novo, desconto do Pix); o site só escolhe.
 // O pedido nasce 'aguardando' e só vira 'pago' pelo webhook (webhook-pagamento), nunca pelo navegador.
 // Segredos (Supabase): MP_ACCESS_TOKEN (e, já existentes no ambiente, SUPABASE_URL/ANON_KEY/SERVICE_ROLE_KEY).
@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
     body: JSON.stringify({
       usuario: p.id, itens: o.itens, cep: v.cep, entrega: v.entrega,
       frete: { id: o.frete.id, nome: o.frete.nome, empresa: o.frete.empresa, prazoMin: o.frete.prazoMin, prazoMax: o.frete.prazoMax },
-      subtotal_centavos: val.subtotal, frete_centavos: val.frete, desconto_centavos: val.desconto, total_centavos: val.total, metodo: v.metodo,
+      subtotal_centavos: val.subtotal, frete_centavos: val.frete, seguro_centavos: val.seguro, desconto_centavos: val.desconto, total_centavos: val.total, metodo: v.metodo,
     }),
   });
   const pedidoId = ins?.ok ? (await ins.json().catch(() => null))?.[0]?.id : null;

@@ -6,8 +6,8 @@
    o link do Mercado Pago. O pedido só vira "pago" pelo webhook; pedido.html mostra o resultado.
    O snapshot (versao 2) traz os valores em CENTAVOS inteiros devolvidos pela função
    "orcamento" do servidor, além de endereço, número, complemento, observações, opção de
-   frete e prazo. Tudo é validado antes de mostrar (inteiros, itens somam o subtotal,
-   total = subtotal + frete); snapshots antigos (sem versao 2, em reais) são "não encontrado".
+   frete, prazo e seguro (opcional, 10% do frete). Tudo é validado antes de mostrar (inteiros, itens somam o subtotal,
+   total = subtotal + frete + seguro); snapshots antigos (sem versao 2, em reais) são "não encontrado".
    Só o código validado (PRISMA- + 6 de A-Z0-9) vem da URL; todo o resto
    entra por textContent. Precisa ser carregado ANTES de main.js.
    ===================================================================== */
@@ -47,8 +47,9 @@
     try {
       const p = JSON.parse(sessionStorage.getItem('prisma-pedido-' + codigo));
       if (!p || typeof p !== 'object' || p.versao !== 2 || p.codigo !== codigo || !texto(p.calculado_em, 1, 40)) return null;
-      if (!inteiro(p.subtotal_centavos, 1) || !inteiro(p.frete_centavos, 0)) return null;
-      if (p.total_centavos !== p.subtotal_centavos + p.frete_centavos) return null;
+      if (!inteiro(p.subtotal_centavos, 1) || !inteiro(p.frete_centavos, 0) || typeof p.seguro !== 'boolean') return null;
+      if (p.seguro_centavos !== (p.seguro ? Math.round(p.frete_centavos * 10 / 100) : 0)) return null;
+      if (p.total_centavos !== p.subtotal_centavos + p.frete_centavos + p.seguro_centavos) return null;
       if (!Array.isArray(p.itens) || !p.itens.length) return null;
       const ok = p.itens.every(i => i && texto(i.nome, 1, 120) && inteiro(i.preco_centavos, 1) && Number.isInteger(i.quantidade) && i.quantidade >= 1 && i.quantidade <= 10);
       if (!ok || p.itens.reduce((t, i) => t + i.preco_centavos * i.quantidade, 0) !== p.subtotal_centavos) return null;
@@ -63,7 +64,7 @@
     return e;
   }
 
-  // Linha opcional (complemento / observações): some quando vazia
+  // Linha opcional (seguro / complemento / observações): some quando vazia
   function opcional(id, valor) {
     const linha = $(id);
     linha.hidden = !valor;
@@ -79,6 +80,7 @@
     }));
     $('pag-subtotal').lastElementChild.textContent = brlC(p.subtotal_centavos);
     $('pag-frete').lastElementChild.textContent = brlC(p.frete_centavos);
+    opcional('pag-seguro', p.seguro ? brlC(p.seguro_centavos) : '');
     $('pag-total').lastElementChild.textContent = brlC(p.total_centavos);
     const e = p.endereco, n = p.semNumero ? 'S/N' : p.numero;
     const partes = [e.logradouro ? `${e.logradouro}, ${n}` : `nº ${n}`, e.bairro, `${e.cidade}/${e.uf}`, `CEP ${p.cep.slice(0, 5)}-${p.cep.slice(5)}`].filter(Boolean);
@@ -122,7 +124,7 @@
         r = await fetch(URL_PAGAR, { method: 'POST', signal: ctl.signal,
           headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave, Authorization: 'Bearer ' + data.session.access_token },
           body: JSON.stringify({ cep: atual.cep, opcao: { id: atual.opcao.id, preco_centavos: atual.opcao.preco_centavos },
-            itens: atual.itens.map(i => ({ id: i.id, quantidade: i.quantidade })), metodo: metodo(),
+            itens: atual.itens.map(i => ({ id: i.id, quantidade: i.quantidade })), seguro: atual.seguro, metodo: metodo(),
             entrega: { ...atual.endereco, numero: atual.numero, semNumero: atual.semNumero, complemento: atual.complemento, observacoes: atual.observacoes } }) });
       } finally { clearTimeout(t); }
       let d = null;
