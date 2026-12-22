@@ -86,7 +86,8 @@
     const partes = [e.logradouro ? `${e.logradouro}, ${n}` : `nº ${n}`, e.bairro, `${e.cidade}/${e.uf}`, `CEP ${p.cep.slice(0, 5)}-${p.cep.slice(5)}`].filter(Boolean);
     $('pag-entrega-endereco').textContent = partes.join(' — ');
     opcional('pag-entrega-complemento', p.complemento);
-    $('pag-entrega-metodo').lastElementChild.textContent = `${p.opcao.empresa} ${p.opcao.nome}`.trim();
+    const o = p.opcao;   // não repete a empresa quando o nome do serviço já começa com ela ("Loggi Loggi")
+    $('pag-entrega-metodo').lastElementChild.textContent = o.nome.toLowerCase().startsWith(o.empresa.toLowerCase()) ? o.nome : `${o.empresa} ${o.nome}`.trim();
     $('pag-entrega-prazo').lastElementChild.textContent = p.prazo;
     opcional('pag-entrega-obs', p.observacoes);
     atual = p; totais();
