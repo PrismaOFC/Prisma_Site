@@ -1562,13 +1562,15 @@ teste('pagamento: logado com pedido mostra código, itens, subtotal, frete, tota
 });
 
 const UUID_PED = '11111111-2222-3333-4444-555555555555';
-async function pagar(b, resposta, metodo = 'pix') {
+async function pagar(b, resposta, metodo = 'pix', contato = { cpf: '529.982.247-25', telefone: '(11) 98765-4321' }) {
   const corpos = [];
   const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL,
     rotas: { ...servidorCarrinho().rotas, '/functions/v1/criar-pagamento': async route => { corpos.push(route.request().postDataJSON()); return resposta; } } });
   await p.route('https://www.mercadopago.com.br/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>mp</title>' }));
   await abrirPagamento(p, { pedido: PEDIDO });
   await p.check(`input[name="metodo"][value="${metodo}"]`);
+  await p.fill('#cpf', contato.cpf);
+  await p.fill('#telefone', contato.telefone);
   await p.click('#pag-pagar');
   return { p, corpos };
 }
@@ -1576,7 +1578,24 @@ teste('pagamento: pagar com Pix manda só cep, frete, itens, método e endereço
   const { p, corpos } = await pagar(b, { status: 200, contentType: 'application/json', body: JSON.stringify({ pedido: UUID_PED, total_centavos: 29671, checkout_url: 'https://www.mercadopago.com.br/checkout/v1/redirect?order_id=ORD1' }) });
   await p.waitForURL(/mercadopago\.com\.br\/checkout/);
   confere(JSON.stringify(corpos[0]) === JSON.stringify({ cep: '02859210', opcao: { id: 'teste', preco_centavos: 5000 }, itens: [{ id: SUP, quantidade: 2 }, { id: VASO, quantidade: 1 }], seguro: false, metodo: 'pix',
-    entrega: { logradouro: 'Rua I', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', numero: '99', semNumero: false, complemento: 'Sala 01', observacoes: 'Deixar com o porteiro' } }), 'corpo: ' + JSON.stringify(corpos[0]));
+    entrega: { logradouro: 'Rua I', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', numero: '99', semNumero: false, complemento: 'Sala 01', observacoes: 'Deixar com o porteiro' }, contato: { cpf: '52998224725', telefone: '11987654321' } }), 'corpo: ' + JSON.stringify(corpos[0]));
+});
+teste('pagamento: CPF ou telefone vazio/inválido mostra erro no campo e não chama o servidor', async b => {
+  for (const [contato, campo, trecho] of [
+    [{ cpf: '', telefone: '(11) 98765-4321' }, 'cpf', 'Informe o CPF'],
+    [{ cpf: '111.111.111-11', telefone: '(11) 98765-4321' }, 'cpf', 'CPF inválido'],
+    [{ cpf: '529.982.247-24', telefone: '(11) 98765-4321' }, 'cpf', 'CPF inválido'],
+    [{ cpf: '529.982.247-25', telefone: '' }, 'telefone', 'Informe o telefone'],
+    [{ cpf: '529.982.247-25', telefone: '(11) 8765-432' }, 'telefone', 'Telefone inválido']]) {
+    const { p, corpos } = await pagar(b, { status: 500, body: '' }, 'pix', contato);
+    await p.locator(`#${campo}-erro`).filter({ hasText: trecho }).waitFor();
+    confere(await p.getAttribute('#' + campo, 'aria-invalid') === 'true', 'aria-invalid ' + campo);
+    confere(await p.evaluate(() => document.activeElement.id) === campo, 'foco ' + campo);
+    confere(corpos.length === 0 && !(await p.locator('#pag-pagar').isDisabled()), 'chamou o servidor ou travou');
+    await p.fill('#' + campo, 'x');
+    confere(await p.locator(`#${campo}-erro`).textContent() === '', 'erro não some ao digitar');
+    await p.context().close();
+  }
 });
 teste('pagamento: link de fora do Mercado Pago, 409, 502 e rede caída mostram erro e não saem da página', async b => {
   for (const [resposta, trecho] of [
@@ -1713,7 +1732,7 @@ teste('pagamento: no computador usa a largura (resumo à esquerda, forma de paga
   const caixas = p => p.evaluate(() => {
     const r = s => document.querySelector(s).getBoundingClientRect();
     const card = rotulo => document.querySelector(`#pag-resumo .pag-card[aria-label="${rotulo}"]`).getBoundingClientRect();
-    return { pedido: card('Resumo do pedido'), entrega: card('Entrega'), link: card('Forma de pagamento'), bloco: r('#pag-resumo') };
+    return { pedido: card('Resumo do pedido'), entrega: card('Entrega'), link: card('Dados para o envio e forma de pagamento'), bloco: r('#pag-resumo') };
   });
   const d = await pagLogado(b);
   await abrirPagamento(d, { pedido: PEDIDO });
@@ -2454,7 +2473,7 @@ teste('lgpd: loja.js expõe os dados fixos da loja', async b => {
   confere(L.cnpj === '70.627.395/0001-32', 'cnpj');
   confere(JSON.stringify(L.endereco) === JSON.stringify({ logradouro: 'Rua I', numero: '99', complemento: 'Sala 01 — 1º andar', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', cep: '02859-210' }), 'endereço');
   confere(L.whatsapp.numero === '5511967429055' && L.whatsapp.exibicao === '(11) 96742-9055', 'whatsapp');
-  confere(L.prazoEntregaExemplo === '7 dias úteis' && L.arrependimentoDias === 7 && L.atualizadoEm === '2026-12-09', 'prazo/arrependimento/data');
+  confere(L.prazoEntregaExemplo === '7 dias úteis' && L.arrependimentoDias === 7 && L.atualizadoEm === '2026-12-22', 'prazo/arrependimento/data');
   confere(typeof L.email === 'string', 'campo email');
 });
 
@@ -2695,7 +2714,7 @@ teste('lgpd: privacidade.html tem as seções, âncoras e fatos verificados no c
     confere(await p.locator('main h2#' + id).count() === 1, 'falta a seção #' + id);
   const t = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
   for (const trecho of ['Lei 13.709/2018', '70.627.395/0001-32', '02859-210', '(11) 96742-9055', 'sb-', '-auth-token', 'prisma-carrinho', 'prisma-aviso-cookies', 'prisma-frete', 'prisma-pedido-',
-    'Turnstile', 'Supabase', 'Google Fonts', 'ViaCEP', 'Melhor Envio', 'WhatsApp', 'art. 18', 'AES-256', 'Excluir conta', 'publicidade', '09/12/2026'])
+    'Turnstile', 'Supabase', 'Google Fonts', 'ViaCEP', 'Melhor Envio', 'WhatsApp', 'art. 18', 'AES-256', 'Excluir conta', 'publicidade', '22/12/2026', 'CPF', 'telefone', 'pagamento confirmado'])
     confere(t.includes(trecho), `privacidade sem "${trecho}"`);
   // âncora #cookies leva à seção
   await p.goto(`${BASE}/privacidade.html#cookies`);

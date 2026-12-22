@@ -3,12 +3,44 @@
 // na API do Mercado Pago (o corpo da notificação não decide nada); (3) o valor pago tem de ser igual ao do pedido.
 // Só aqui o pedido vira 'pago'. Reenvio da mesma notificação é seguro (a decisão é idempotente).
 // Segredos: MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET (+ SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY do ambiente).
+// E-mail de "pedido pago" (opcional): SMTP_USUARIO e SMTP_SENHA (Gmail, senha de app), EMAIL_LOJA (padrão: SMTP_USUARIO).
+// Sem eles o pedido é tratado igual e nenhum e-mail sai. O envio roda depois da resposta (não atrasa o Mercado Pago).
 // Responde 200 quando tratou (inclusive ignorando); 401 assinatura ruim; 500/503 para o Mercado Pago tentar de novo.
 import { assinaturaValida, decidir, type PedidoBanco } from "../_shared/webhook.ts";
+import { emailCliente, emailLoja, avisoTokenFrete, type PedidoPago, type Email } from "../_shared/email.ts";
+import nodemailer from "npm:nodemailer@6.9.16";
 
 const TEMPO = 8_000;   // ms
 const MAX_CORPO = 10 * 1024;
 const ID_ORDER = /^[A-Za-z0-9]{10,40}$/;
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };   // global do Supabase Edge Runtime
+const COLUNAS = "id,usuario,cep,metodo,itens,entrega,frete,subtotal_centavos,frete_centavos,seguro_centavos,desconto_centavos,total_centavos";
+
+// Envia os dois e-mails; falha só vai para o log (o pedido já está pago e gravado).
+async function avisarPagamento(p: PedidoPago & { usuario: string | null }, base: string, servico: string) {
+  const usuario = Deno.env.get("SMTP_USUARIO")?.trim(), senha = Deno.env.get("SMTP_SENHA")?.replace(/\s/g, "");
+  if (!usuario || !senha) { console.log("webhook-pagamento: SMTP não configurado, e-mail não enviado"); return; }
+  const smtp = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: usuario, pass: senha },
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
+  const enviar = async (para: string, e: Email, quem: string) => {
+    try { await smtp.sendMail({ from: `PRISMA <${usuario}>`, to: para, subject: e.assunto, text: e.texto }); }
+    catch (err) { console.error(`webhook-pagamento: e-mail (${quem}) falhou:`, err instanceof Error ? err.message.slice(0, 200) : "erro"); }
+  };
+  let cliente = "";
+  if (p.usuario) {
+    try {
+      const r = await fetch(`${base}/auth/v1/admin/users/${p.usuario}`, { headers: { "apikey": servico, "Authorization": `Bearer ${servico}` }, signal: AbortSignal.timeout(TEMPO) });
+      cliente = r.ok ? String((await r.json())?.email ?? "") : "";
+      if (!r.ok) await r.body?.cancel();
+    } catch { /* sem e-mail do cliente: a loja ainda recebe */ }
+  }
+  const aviso = avisoTokenFrete(Deno.env.get("MELHOR_ENVIO_TOKEN")?.trim() ?? "");
+  await Promise.all([
+    cliente ? enviar(cliente, emailCliente(p), "cliente") : Promise.resolve(),
+    enviar(Deno.env.get("EMAIL_LOJA")?.trim() || usuario, emailLoja(p, aviso), "loja"),
+  ]);
+}
+
 const resp = (status: number, corpo: unknown = {}) => new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 Deno.serve(async (req) => {
@@ -56,8 +88,11 @@ Deno.serve(async (req) => {
     const agora = new Date().toISOString();
     const patch = { status: d.status, atualizado: agora, mp_order_id: ordem.id, ...(d.pagamento ? { mp_payment_id: d.pagamento } : {}), ...(d.status === "pago" ? { pago_em: agora } : {}) };
     // só muda se o status ainda for o que lemos (duas notificações ao mesmo tempo não se atropelam)
-    const up = await f(`${base}/rest/v1/pedidos?id=eq.${pedido.id}&status=eq.${pedido.status}`, { method: "PATCH", headers: { ...hs, "Prefer": "return=minimal" }, body: JSON.stringify(patch) });
+    const up = await f(`${base}/rest/v1/pedidos?id=eq.${pedido.id}&status=eq.${pedido.status}&select=${COLUNAS}`, { method: "PATCH", headers: { ...hs, "Prefer": "return=representation" }, body: JSON.stringify(patch) });
     if (!up?.ok) { console.error(`webhook-pagamento: PATCH HTTP ${up?.status ?? "sem resposta"}`); await up?.body?.cancel(); return resp(503); }
+    const mudado = (await up.json().catch(() => []))?.[0];
+    // só quem de fato mudou o status manda o e-mail (notificação repetida não muda nada e não reenvia)
+    if (d.status === "pago" && mudado) EdgeRuntime.waitUntil(avisarPagamento(mudado, base, servico));
   } else if (d.motivo !== "sem mudança") {
     console.error(`webhook-pagamento: pedido ${pedido.id} não alterado (${d.motivo})`);
   }

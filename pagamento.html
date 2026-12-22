@@ -105,7 +105,19 @@
         </div>
 
         <div class="pag-lateral">
-          <form class="carrinho-resumo pag-card" id="pag-form" aria-label="Forma de pagamento" novalidate>
+          <form class="carrinho-resumo pag-card" id="pag-form" aria-label="Dados para o envio e forma de pagamento" novalidate>
+            <h2>Dados para o envio</h2>
+            <div class="res-campo">
+              <label for="cpf">CPF</label>
+              <input type="text" id="cpf" name="cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00" aria-required="true" aria-describedby="cpf-erro">
+              <p class="campo-erro" id="cpf-erro" role="alert"></p>
+            </div>
+            <div class="res-campo">
+              <label for="telefone">Telefone com DDD</label>
+              <input type="tel" id="telefone" name="telefone" inputmode="tel" maxlength="16" autocomplete="tel-national" placeholder="(11) 90000-0000" aria-required="true" aria-describedby="telefone-erro">
+              <p class="campo-erro" id="telefone-erro" role="alert"></p>
+            </div>
+            <p class="pag-nota">Usados só na etiqueta de envio e pela transportadora, se precisar falar com você.</p>
             <h2>Forma de pagamento</h2>
             <label class="pag-metodo"><input type="radio" name="metodo" value="pix" checked>
               <span><strong>Pix</strong> — 5% de desconto nos produtos<br><span class="pag-metodo-total" id="pag-total-pix"></span></span></label>
