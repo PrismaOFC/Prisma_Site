@@ -1,5 +1,5 @@
 // Edge Function "criar-pagamento" (verify_jwt = true): cria o pedido e o link de pagamento no Mercado Pago.
-// Entrada: POST {cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}], seguro?: boolean, metodo:"pix"|"cartao", entrega} com o token da pessoa.
+// Entrada: POST {cep, opcao:{id, preco_centavos}, itens:[{id, quantidade}], seguro?: boolean, metodo:"pix"|"cartao", entrega, contato:{cpf, telefone}} com o token da pessoa.
 // Tudo é recalculado aqui (carrinho e preços do banco, frete cotado de novo, desconto do Pix); o site só escolhe.
 // O pedido nasce 'aguardando' e só vira 'pago' pelo webhook (webhook-pagamento), nunca pelo navegador.
 // Segredos (Supabase): MP_ACCESS_TOKEN (e, já existentes no ambiente, SUPABASE_URL/ANON_KEY/SERVICE_ROLE_KEY).
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
   const r = orcar(v, p.linhas, c.tipo === "sem_token" ? null : c.opcoes);
   if (r.status !== 200) return responde(r.status, r.corpo);
   const o = r.corpo;
-  if (o.frete.frete_alterado) return responde(409, { erro: "frete_mudou", mensagem: "O frete mudou. Calcule o frete de novo." });
+  if (o.frete.frete_alterado) return responde(409, { erro: "frete_mudou", mensagem: "O frete mudou. Confira as opções e o total." });
   const val = valores(o, v.metodo);
 
   // 1) grava o pedido (chave de serviço: o navegador não escreve nesta tabela)
@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
   const ins = await banco("/rest/v1/pedidos", {
     method: "POST", headers: { ...hs, "Prefer": "return=representation" },
     body: JSON.stringify({
-      usuario: p.id, itens: o.itens, cep: v.cep, entrega: v.entrega,
+      usuario: p.id, itens: o.itens, cep: v.cep, entrega: { ...v.entrega, ...v.contato },
       frete: { id: o.frete.id, nome: o.frete.nome, empresa: o.frete.empresa, prazoMin: o.frete.prazoMin, prazoMax: o.frete.prazoMax },
       subtotal_centavos: val.subtotal, frete_centavos: val.frete, seguro_centavos: val.seguro, desconto_centavos: val.desconto, total_centavos: val.total, metodo: v.metodo,
     }),

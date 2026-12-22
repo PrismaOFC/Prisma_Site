@@ -1,6 +1,6 @@
 // Testes da lógica pura de "criar-pagamento" (sem rede). Rodar: node --experimental-strip-types tests/pagamento.test.mjs
 import assert from 'node:assert/strict';
-import { validarEntrega, validarPagamento, descontoPix, emReais, valores, montarItens, montarOrder } from '../supabase/functions/_shared/pagamento.ts';
+import { validarEntrega, validarPagamento, cpfValido, telefoneValido, descontoPix, emReais, valores, montarItens, montarOrder } from '../supabase/functions/_shared/pagamento.ts';
 
 let falhas = 0, total = 0;
 function teste(nome, fn) { total++; try { fn(); console.log('ok   ' + nome); } catch (e) { falhas++; console.log('FALHOU ' + nome + '\n   ' + e.message); } }
@@ -14,6 +14,7 @@ const ORC = {
   frete: { id: '3', nome: 'SEDEX', empresa: 'Correios', prazoMin: 2, prazoMax: 3, teste: false, preco_centavos: 1555, frete_alterado: false },
   seguro_centavos: 0, total_centavos: 12525, calculado_em: '2026-12-16T00:00:00.000Z',
 };
+const CONTATO = { cpf: '52998224725', telefone: '11987654321' };
 const soma = (itens) => itens.reduce((t, i) => t + Math.round(Number(i.unit_price) * 100) * i.quantity, 0);
 
 teste('descontoPix: 5% arredondado ao centavo', () => {
@@ -74,13 +75,25 @@ teste('validarEntrega: aceita endereço completo e S/N; recusa campos fora da re
     { ...ENTREGA, bairro: 'a\u0000b' }, { ...ENTREGA, logradouro: 5 }]) assert.equal(validarEntrega(x), null, JSON.stringify(x));
 });
 teste('validarPagamento: exige método pix|cartao e as regras do orçamento', () => {
-  const base = { cep: '01001-000', itens: [{ id: 'a', quantidade: 1 }], opcao: { id: '1', preco_centavos: 1000 }, entrega: ENTREGA };
+  const base = { cep: '01001-000', itens: [{ id: 'a', quantidade: 1 }], opcao: { id: '1', preco_centavos: 1000 }, entrega: ENTREGA, contato: CONTATO };
   assert.equal(validarPagamento({ ...base, metodo: 'pix' }).ok, true);
   assert.equal(validarPagamento({ ...base, metodo: 'cartao' }).metodo, 'cartao');
   for (const m of [undefined, 'boleto', 'PIX', 1, null]) assert.equal(validarPagamento({ ...base, metodo: m }).ok, false, String(m));
   assert.equal(validarPagamento({ ...base, metodo: 'pix', opcao: { id: '1', preco_centavos: -1 } }).ok, false);
   assert.equal(validarPagamento({ ...base, metodo: 'pix', entrega: undefined }).ok, false);
   assert.equal(validarPagamento('x').ok, false);
+});
+teste('validarPagamento: exige CPF e telefone válidos (só dígitos)', () => {
+  const base = { cep: '01001-000', itens: [{ id: 'a', quantidade: 1 }], opcao: { id: '1', preco_centavos: 1000 }, entrega: ENTREGA, metodo: 'pix' };
+  assert.deepEqual(validarPagamento({ ...base, contato: CONTATO }).contato, CONTATO);
+  for (const c of [undefined, {}, { ...CONTATO, cpf: '529.982.247-25' }, { ...CONTATO, cpf: '52998224724' }, { ...CONTATO, telefone: '(11) 98765-4321' }])
+    assert.equal(validarPagamento({ ...base, contato: c }).ok, false, JSON.stringify(c));
+});
+teste('cpfValido e telefoneValido', () => {
+  for (const c of ['52998224725', '11144477735']) assert.equal(cpfValido(c), true, c);
+  for (const c of ['11111111111', '52998224724', '5299822472', '529982247250', 52998224725, null]) assert.equal(cpfValido(c), false, String(c));
+  for (const t of ['11987654321', '1132345678', '21912345678']) assert.equal(telefoneValido(t), true, t);
+  for (const t of ['01987654321', '1198765432', '11887654321', '1112345678', '119876543210', 11987654321]) assert.equal(telefoneValido(t), false, String(t));
 });
 
 console.log(`\n${total - falhas}/${total} ok, falhas: ${falhas}`);

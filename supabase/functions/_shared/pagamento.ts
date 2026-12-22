@@ -12,7 +12,8 @@ export const MAX_PARCELAS = 6;                 // juros por conta do cliente; pa
 
 export type Metodo = "pix" | "cartao";
 export type Entrega = { logradouro: string; bairro: string; cidade: string; uf: string; numero: string; complemento: string; observacoes: string };
-export type PedidoPagamento = PedidoOrcamento & { metodo: Metodo; entrega: Entrega };
+export type Contato = { cpf: string; telefone: string };   // só dígitos; vão no pedido para a etiqueta de envio
+export type PedidoPagamento = PedidoOrcamento & { metodo: Metodo; entrega: Entrega; contato: Contato };
 
 // Mesmas regras da tela do carrinho; texto livre sem caracteres de controle (só quebra de linha nas observações).
 const SEM_CONTROLE = /^[^\u0000-\u0008\u000b-\u001f\u007f]*$/;
@@ -30,6 +31,20 @@ export function validarEntrega(e: unknown): Entrega | null {
   return { logradouro: e.logradouro, bairro: e.bairro, cidade: e.cidade, uf: e.uf, numero: sn ? "S/N" : (e.numero as string), complemento: e.complemento, observacoes: e.observacoes };
 }
 
+// CPF com os dois dígitos verificadores; recusa sequências repetidas (111.111.111-11).
+export function cpfValido(cpf: unknown): cpf is string {
+  if (typeof cpf !== "string" || !/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
+  const dv = (n: number) => {
+    let soma = 0;
+    for (let i = 0; i < n; i++) soma += Number(cpf[i]) * (n + 1 - i);
+    return (soma * 10) % 11 % 10;
+  };
+  return dv(9) === Number(cpf[9]) && dv(10) === Number(cpf[10]);
+}
+
+// DDD (11–99) + 8 dígitos (fixo) ou 9 começando com 9 (celular).
+export const telefoneValido = (t: unknown): t is string => typeof t === "string" && /^[1-9][1-9](?:[2-8]\d{7}|9\d{8})$/.test(t);
+
 export function validarPagamento(corpo: unknown): PedidoPagamento | { ok: false; erro: string } {
   const v = validarOrcamento(corpo);
   if (!v.ok) return v;
@@ -37,7 +52,10 @@ export function validarPagamento(corpo: unknown): PedidoPagamento | { ok: false;
   if (c.metodo !== "pix" && c.metodo !== "cartao") return { ok: false, erro: "Escolha Pix ou cartão." };
   const entrega = validarEntrega(c.entrega);
   if (!entrega) return { ok: false, erro: "Endereço de entrega inválido." };
-  return { ...v, metodo: c.metodo, entrega };
+  const ct = ehObjeto(c.contato) ? c.contato : {};
+  if (!cpfValido(ct.cpf)) return { ok: false, erro: "CPF inválido." };
+  if (!telefoneValido(ct.telefone)) return { ok: false, erro: "Telefone inválido." };
+  return { ...v, metodo: c.metodo, entrega, contato: { cpf: ct.cpf, telefone: ct.telefone } };
 }
 
 export const descontoPix = (subtotalCentavos: number): number => Math.round(subtotalCentavos * DESCONTO_PIX_PERCENTUAL / 100);

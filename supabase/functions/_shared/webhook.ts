@@ -54,7 +54,8 @@ export type Decisao = { status: string | null; motivo: string; pagamento?: strin
 // - a order tem de ser deste pedido (external_reference e, se já gravado, o id da order);
 // - "pago" só com status processed + accredited, em BRL e com o valor EXATO do pedido (nunca o que o navegador disse);
 // - pedido pago nunca volta a recusado/cancelado/expirado; só pode ir a reembolsado;
-// - reembolsado, cancelado e expirado são finais.
+// - expirado (aguardando há mais de 24 h, marcado pelo banco) ainda aceita "pago": dinheiro recebido não se perde;
+// - reembolsado e cancelado são finais.
 export function decidir(p: PedidoBanco, o: OrderMp): Decisao {
   if (o.external_reference !== p.id) return { status: null, motivo: "referência não bate" };
   if (typeof o.id !== "string" || (p.mp_order_id !== null && p.mp_order_id !== o.id)) return { status: null, motivo: "order diferente da gravada" };
@@ -74,7 +75,7 @@ export function decidir(p: PedidoBanco, o: OrderMp): Decisao {
     if (o.total_amount !== esperado || (o.total_paid_amount !== undefined && o.total_paid_amount !== esperado)) return { status: null, motivo: "valor não bate" };
   }
   const aberto = p.status === "aguardando" || p.status === "recusado";
-  const ok = (alvo === "pago" && aberto) || (alvo === "recusado" && p.status === "aguardando")
+  const ok = (alvo === "pago" && (aberto || p.status === "expirado")) || (alvo === "recusado" && p.status === "aguardando")
     || (alvo === "cancelado" && aberto) || (alvo === "reembolsado" && p.status === "pago");
   const pg = o.transactions?.payments?.[0]?.id;
   return ok ? { status: alvo, motivo: "ok", pagamento: typeof pg === "string" ? pg : undefined } : { status: null, motivo: "transição não permitida" };

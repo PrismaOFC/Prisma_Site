@@ -29,9 +29,9 @@ O e-mail e o token **nunca** devem ser escritos nos arquivos do site.
 Erros do Melhor Envio aparecem em *Edge Functions → frete → Logs* (sem o token e sem a resposta crua).
 
 ## Atenção
-- **O token vence**: o access_token do OAuth dura **30 dias** (o refresh_token, 45). A renovação
-  automática ainda **não** foi feita: antes de vencer, gere um novo e troque o segredo
-  `MELHOR_ENVIO_TOKEN`. Token vencido → o Melhor Envio recusa, a função responde `503 {"erro":"frete_indisponivel"}` e o site mostra "Cotação de frete indisponível" (não o frete de teste, que a `orcamento` recusaria com o token ativo).
+- **O token vence**: o token **pessoal** em uso vale até 10/12/2027 e não tem refresh_token (não dá para
+  renovar sozinho). Faltando menos de 30 dias, o e-mail de "novo pedido pago" da loja avisa. Gere um novo
+  e troque o segredo `MELHOR_ENVIO_TOKEN`. (Um access_token de aplicativo OAuth dura só 30 dias.) Token vencido → o Melhor Envio recusa, a função responde `503 {"erro":"frete_indisponivel"}` e o site mostra "Cotação de frete indisponível" (não o frete de teste, que a `orcamento` recusaria com o token ativo).
 - **Seguro embutido no frete + seguro opcional**: a cotação vai **sem valor declarado** (`insurance_value` 0).
   A loja soma **30%** ao preço de cada opção devolvida pelo Melhor Envio, arredondado para o centavo
   (`embutirSeguro` em `_shared/cotacao.ts`, aplicado em `interpretarResposta`). Esse é o frete que a pessoa vê, que a

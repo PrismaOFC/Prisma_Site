@@ -3,7 +3,7 @@
    Lê o pedido guardado por carrinho-pagina.js em sessionStorage['prisma-pedido-<código>'],
    mostra o resumo e deixa escolher Pix ou cartão. Ao pagar, chama a Edge Function
    "criar-pagamento", que RECALCULA tudo no servidor (o valor aqui é só para mostrar) e devolve
-   o link do Mercado Pago. O pedido só vira "pago" pelo webhook; pedido.html mostra o resultado.
+   o link do Mercado Pago. Pede CPF e telefone (etiqueta de envio), validados aqui e no servidor. O pedido só vira "pago" pelo webhook; pedido.html mostra o resultado.
    O snapshot (versao 2) traz os valores em CENTAVOS inteiros devolvidos pela função
    "orcamento" do servidor, além de endereço, número, complemento, observações, opção de
    frete, prazo e seguro (opcional, 10% do frete). Tudo é validado antes de mostrar (inteiros, itens somam o subtotal,
@@ -108,6 +108,29 @@
   }
   document.querySelectorAll('input[name="metodo"]').forEach(r => r.addEventListener('change', () => atual && totais()));
 
+  // ---------- CPF e telefone (etiqueta de envio): mesmas regras do servidor ----------
+  const digitos = v => v.replace(/\D/g, '');
+  function cpfValido(c) {
+    if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
+    const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i); return (s * 10) % 11 % 10; };
+    return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
+  }
+  const telefoneValido = t => /^[1-9][1-9](?:[2-8]\d{7}|9\d{8})$/.test(t);
+  function erroCampo(id, msg) {
+    $(id).setAttribute('aria-invalid', msg ? 'true' : 'false');
+    $(id + '-erro').textContent = msg;
+  }
+  ['cpf', 'telefone'].forEach(id => $(id).addEventListener('input', () => erroCampo(id, '')));
+  // Devolve {cpf, telefone} só com dígitos, ou null (e mostra o erro no campo).
+  function lerContato() {
+    const cpf = digitos($('cpf').value), telefone = digitos($('telefone').value);
+    const eCpf = cpfValido(cpf) ? '' : (cpf ? 'CPF inválido. Confira os números.' : 'Informe o CPF.');
+    const eTel = telefoneValido(telefone) ? '' : (telefone ? 'Telefone inválido. Use DDD + número.' : 'Informe o telefone com DDD.');
+    erroCampo('cpf', eCpf); erroCampo('telefone', eTel);
+    if (eCpf || eTel) { $(eCpf ? 'cpf' : 'telefone').focus(); return null; }
+    return { cpf, telefone };
+  }
+
   // Só aceita levar a pessoa a um endereço https do Mercado Pago.
   const linkValido = u => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)mercadopago\.com(\.br)?$/.test(x.hostname); } catch { return false; } };
 
@@ -115,6 +138,8 @@
     e.preventDefault();
     const botao = $('pag-pagar'), erro = $('pag-erro');
     if (!atual || botao.disabled) return;
+    const contato = lerContato();
+    if (!contato) return;
     botao.disabled = true; erro.textContent = '';
     try {
       const { data } = await window.sb.auth.getSession();
@@ -126,7 +151,7 @@
           headers: { 'Content-Type': 'application/json', apikey: window.PRISMA_SUPABASE.chave, Authorization: 'Bearer ' + data.session.access_token },
           body: JSON.stringify({ cep: atual.cep, opcao: { id: atual.opcao.id, preco_centavos: atual.opcao.preco_centavos },
             itens: atual.itens.map(i => ({ id: i.id, quantidade: i.quantidade })), seguro: atual.seguro, metodo: metodo(),
-            entrega: { ...atual.endereco, numero: atual.numero, semNumero: atual.semNumero, complemento: atual.complemento, observacoes: atual.observacoes } }) });
+            entrega: { ...atual.endereco, numero: atual.numero, semNumero: atual.semNumero, complemento: atual.complemento, observacoes: atual.observacoes }, contato }) });
       } finally { clearTimeout(t); }
       let d = null;
       try { d = await r.json(); } catch { /* corpo ilegível */ }

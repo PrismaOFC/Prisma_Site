@@ -22,5 +22,5 @@ window.PRISMA_LOJA = Object.freeze({
   email: 'prismaoficial43@gmail.com',
   prazoEntregaExemplo: '7 dias úteis',
   arrependimentoDias: 7,
-  atualizadoEm: '2026-12-09'
+  atualizadoEm: '2026-12-22'
 });

@@ -657,6 +657,9 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .pag-metodo:has(input:checked){border-color:var(--violeta);background:rgba(135,59,255,.12)}
 .pag-metodo input{margin-top:.25rem;width:1.05rem;height:1.05rem;accent-color:var(--violeta);cursor:pointer}
 .pag-metodo-total{color:var(--branco);font-weight:600}
+#pag-form input:is([type=text],[type=tel]){display:block;width:100%;min-width:0;padding:.7rem .9rem;border-radius:10px;border:1px solid var(--line);background:rgba(242,242,242,.04);color:var(--branco);font:inherit}
+#pag-form input[aria-invalid="true"]{border-color:var(--vermelho)}
+.pag-nota{font-size:.8rem;color:var(--muted);margin:0 0 1.2rem}
 .ped-conteudo{display:grid;gap:1.4rem;max-width:640px}
 .ped-conteudo[hidden]{display:none}
 #pag-pagar{width:100%;cursor:pointer}

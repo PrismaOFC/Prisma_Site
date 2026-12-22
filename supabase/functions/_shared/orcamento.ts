@@ -61,7 +61,7 @@ export function orcar(pedido: PedidoOrcamento, linhas: LinhaCarrinho[], cotacao:
   const r = conferirCarrinho(pedido, linhas);
   if (r) return r;
 
-  const mudou = () => recusa("frete_mudou", "O frete mudou. Calcule o frete de novo.");
+  const mudou = () => recusa("frete_mudou", "O frete mudou. Confira as opções e o total.");
   let frete: Omit<FreteOrcado, "frete_alterado">;
   if (cotacao === null) {
     if (pedido.opcao.id !== FRETE_TESTE.id) return mudou();

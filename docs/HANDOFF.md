@@ -200,7 +200,7 @@ Quem: **Dono** = faz no painel/contas dele. **Eng.** = engenheiro ou sessão do 
 | 2 | Configurar o Melhor Envio | Dono | Seguir `supabase/functions/frete/LEIA-ME.md`. Resumo: criar app OAuth (escopo `shipping-calculate`), gerar o token, criar os segredos `MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_CONTATO` (o e-mail técnico do User-Agent é **escolha do dono**, só no segredo), opcional `MELHOR_ENVIO_SANDBOX=1` para testar. Depois: `COM_TOKEN=1 bash supabase/tests/frete.sh` |
 | 3 | Medidas e peso reais por produto | Dono (mede) + Eng. (grava) | Medir caixa e peso de cada peça; Eng. preenche `MEDIDAS_POR_ID` em `supabase/functions/_shared/cotacao.ts` e publica **as duas** funções (`frete` e `orcamento`) |
 | 4 | CEP de origem e prazo reais | Dono + Eng. | Confirmar CEP de saída (`ORIGEM_CEP` em `_shared/cotacao.ts`, endereço em `js/loja.js`); trocar o "7 dias úteis (exemplo)" pelo prazo de produção + envio |
-| 5 | Renovação do token do Melhor Envio | Eng. | Token vence em 30 dias. Implementar refresh OAuth na função (refresh_token dura 45 dias) ou o dono troca o segredo todo mês |
+| 5 | ~~Renovação do token do Melhor Envio~~ **Não se aplica** | Dono | O token configurado é **pessoal** (vale até 10/12/2027) e não tem refresh_token: não dá para renovar sozinho. Faltando menos de 30 dias, o e-mail de "novo pedido pago" da loja traz um aviso (`avisoTokenFrete` em `_shared/email.ts`). Gerar outro token no Melhor Envio e trocar o segredo `MELHOR_ENVIO_TOKEN` |
 | 6 | Limite de requisições por IP na função `frete` | Eng. | Hoje só limita o tamanho da entrada; criar contador por IP (tabela + função como em `tentativas_login`) |
 | 7 | ~~Preço, frete e total calculados no servidor~~ **Feito e publicado** | — | Migração 0007 aplicada; `orcamento` v1 e `frete` v3 no ar. Preços são provisórios (dono confirma os reais; mudar preço = nova migração + `js/catalogo.js` no mesmo commit). Limite conhecido: o resumo do pagamento ainda vem do `sessionStorage` (ver regra de segurança abaixo) |
 | 8 | Pedidos gravados no banco + "meus pedidos" | Eng. | Migração `0009_pedidos` com RLS e funções no mesmo padrão do carrinho; o pedido deve ser gravado com os valores do orçamento do servidor (`_shared/orcamento.ts`), nunca com os do navegador. `pagamento.html` deve passar a ler o pedido **do banco**, não mais de `sessionStorage` |
@@ -218,7 +218,7 @@ são bloqueadores).
 | O quê | Quem | Primeira ação |
 |---|---|---|
 | Estoque (reservar no pedido, baixar no pagamento) | Eng. | Coluna de estoque na tabela `public.produtos` (migração 0007) |
-| Notificações de pedido (aprovado, enviado, entregue) | Eng. | E-mail pela função do webhook; WhatsApp depois |
+| Notificações de pedido (enviado, entregue) | Eng. | "Pagamento confirmado" já sai por e-mail (webhook v7, ver seção de pagamento); enviado/entregue dependem do envio automático pelo Melhor Envio |
 | Fotos dos 12 produtos sem foto | Dono | Enviar as fotos; Eng. coloca em `assets/` e na lista `fotos` de `js/catalogo.js` |
 | Backups | Dono + Eng. | Ver opções de backup do plano do Supabase; exportar pedidos/clientes periodicamente |
 | Bloquear senhas vazadas | Dono | Só existe no plano Pro do Supabase (Authentication → senhas vazadas) |
@@ -481,3 +481,16 @@ Use uma janela anônima e o celular também.
 2. Estorno: se o aviso real de reembolso marca o pedido como `reembolsado`.
 3. **Envio não é automático**: o site só cota o frete (`/api/v2/me/shipment/calculate`); nada compra etiqueta nem chama a transportadora. Hoje o dono cria o envio à mão no Melhor Envio com os dados do pedido pago (`entrega`, `cep`, `itens`, `frete`). Para automatizar depois: quando o webhook marcar `pago`, pôr o envio no carrinho do Melhor Envio (`/api/v2/me/cart`) e, se quiser, comprar a etiqueta. Precisa de token com mais escopos (cart-write, shipping-checkout etc.), saldo na carteira do Melhor Envio e nome completo, CPF e telefone do destinatário (conferir se o site já guarda).
 4. Pedido `aguardando` que nunca é pago hoje não expira sozinho no banco (a order expira em 24 h no Mercado Pago, mas nada atualiza a linha); decidir se vale um job de limpeza.
+
+## Melhorias de 2026-12-22 (depois do seguro opcional)
+
+| O quê | Estado | Detalhes |
+|---|---|---|
+| Pedido "aguardando" expira | **Aplicado** (migração `0012_pedidos_expirar`) | Job `expirar-pedidos` do pg_cron, de hora em hora (minuto 23): `aguardando` com mais de 24 h vira `expirado`. O webhook (v7) ainda aceita **pago** num pedido expirado (dinheiro recebido nunca se perde); recusado/cancelado não. |
+| Índice `pedido_eventos_pedido_idx` | **Aplicado** (mesma migração) | Pedido do consultor de desempenho do Supabase (chave estrangeira sem índice). |
+| Aviso 409 do servidor | **Publicado** (orcamento e criar-pagamento) | "O frete mudou. Confira as opções e o total." (o site já mostrava esse texto por conta própria). |
+| CPF e telefone no pagamento | **Publicado** | Campos em `pagamento.html`, validados no site e em `criar-pagamento` (`cpfValido`, `telefoneValido` em `_shared/pagamento.ts`). Vão só dígitos, gravados dentro de `pedidos.entrega` (`cpf`, `telefone`); não vão ao Mercado Pago. Privacidade atualizada. |
+| E-mail de pagamento confirmado | **Publicado; depende de segredos** | O webhook manda, depois de responder ao Mercado Pago, um e-mail ao cliente (resumo, sem CPF) e um à loja (com CPF e telefone), pelo Gmail (smtp.gmail.com:465). Segredos: `SMTP_USUARIO` (o Gmail da loja), `SMTP_SENHA` (a mesma senha de app usada no SMTP do Auth) e, opcional, `EMAIL_LOJA`. Sem eles nada é enviado e o log diz "SMTP não configurado". Só a notificação que de fato muda o status manda e-mail (reenvio não duplica). **Não testado de ponta a ponta.** |
+| Seguro opcional na página de trocas e entregas | **No site** | Item "Seguro do envio (opcional)" em `trocas-e-entregas.html`; data das páginas legais: 22/12/2026. |
+| Conexões com o banco (pool) | Conferido, nada a mudar | O site e as funções só falam com o banco por HTTP (PostgREST/Auth), que já usa um pool próprio; o pooler do Supabase (PgBouncer) está ativo. Nenhum código abre conexão Postgres direta. `max_connections` = 60, 14 em uso na conferência. |
+| Guardado para depois | — | Envio automático pelo Melhor Envio; medidas/pesos reais, parcelas sem juros e senhas vazadas (painel). |

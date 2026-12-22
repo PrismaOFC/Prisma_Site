@@ -1,6 +1,7 @@
 // Testes da lógica pura de "webhook-pagamento" (sem rede). Rodar: node --experimental-strip-types tests/webhook.test.mjs
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { emailCliente, emailLoja, avisoTokenFrete } from '../supabase/functions/_shared/email.ts';
 import { lerAssinatura, manifesto, assinaturaValida, decidir } from '../supabase/functions/_shared/webhook.ts';
 
 let falhas = 0, total = 0;
@@ -63,6 +64,36 @@ await teste('decidir: recusado e cancelado em pedido aguardando; finais não mud
   assert.equal(decidir(PED, ORD({ status: 'canceled', status_detail: 'canceled' })).status, 'cancelado');
   assert.equal(decidir({ ...PED, status: 'cancelado' }, ORD()).status, null);
   assert.equal(decidir({ ...PED, status: 'reembolsado' }, ORD()).status, null);
+});
+await teste('decidir: pedido expirado ainda vira pago, mas não recusado/cancelado', () => {
+  const exp = { ...PED, status: 'expirado' };
+  assert.equal(decidir(exp, ORD()).status, 'pago');
+  assert.equal(decidir(exp, ORD({ status: 'failed', status_detail: 'high_risk' })).status, null);
+  assert.equal(decidir(exp, ORD({ status: 'canceled', status_detail: 'canceled' })).status, null);
+});
+
+const PAGO = { id: '00000000-0000-4000-8000-000000000001', cep: '01001000', metodo: 'pix',
+  itens: [{ nome: 'Gancho', quantidade: 2, preco_centavos: 2990 }],
+  entrega: { logradouro: 'Praça da Sé', numero: '10', complemento: '', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP', observacoes: 'portaria', cpf: '52998224725', telefone: '11987654321' },
+  frete: { nome: 'SEDEX', empresa: 'Correios', prazoMin: 2, prazoMax: 3 },
+  subtotal_centavos: 5980, frete_centavos: 1555, seguro_centavos: 156, desconto_centavos: 299, total_centavos: 7392 };
+await teste('e-mails de pedido pago: resumo com seguro e desconto; CPF/telefone só no da loja', () => {
+  const c = emailCliente(PAGO, 'https://x/'), l = emailLoja(PAGO, '', 'https://x/');
+  for (const t of ['Gancho × 2: R$ 59,80', 'Seguro do envio: R$ 1,56', 'Desconto Pix: − R$ 2,99', 'Total pago: R$ 73,92', 'Praça da Sé, 10', 'CEP 01001-000', 'Correios SEDEX (2 a 3 dias úteis)', 'Observações: portaria'])
+    { assert.ok(c.texto.includes(t), t); assert.ok(l.texto.includes(t), t); }
+  assert.ok(c.texto.includes('https://x/pedido.html?pedido=' + PAGO.id));
+  assert.ok(!c.texto.includes('52998224725') && !c.texto.includes('11987654321'));
+  assert.ok(l.texto.includes('CPF: 52998224725') && l.texto.includes('Telefone: 11987654321'));
+  assert.ok(!/[\r\n]/.test(c.assunto + l.assunto));
+  assert.ok(emailLoja(PAGO, 'vence logo').texto.endsWith('ATENÇÃO: vence logo'));
+});
+await teste('avisoTokenFrete: avisa só faltando menos de 30 dias', () => {
+  const jwt = (exp) => 'h.' + Buffer.from(JSON.stringify({ exp })).toString('base64url') + '.s';
+  const agora = Date.UTC(2027, 0, 1) , dia = 86400;
+  assert.equal(avisoTokenFrete(jwt(agora / 1000 + 60 * dia), agora), '');
+  assert.match(avisoTokenFrete(jwt(agora / 1000 + 10 * dia), agora), /vence em 10 dia/);
+  assert.match(avisoTokenFrete(jwt(agora / 1000 - dia), agora), /VENCEU/);
+  for (const t of ['', 'abc', 'a.b.c']) assert.equal(avisoTokenFrete(t, agora), '');
 });
 
 console.log(`\n${total - falhas}/${total} ok, falhas: ${falhas}`);
