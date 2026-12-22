@@ -2215,6 +2215,14 @@ teste('endereço: falha ao buscar de novo o mesmo CEP mantém endereço e frete;
   confere(await p.locator('#endereco-bloco').isHidden() && await p.locator('#ir-pagamento').isDisabled() && await p.evaluate(() => sessionStorage.getItem('prisma-frete')) === null, 'estado');
 });
 
+teste('frete: nome do serviço que já começa com a empresa não repete ("Loggi" e não "Loggi Loggi")', async b => {
+  const p = await comEndereco(b, { frete: json(200, { opcoes: [{ id: '9', nome: 'Loggi', empresa: 'Loggi', preco: 20, prazoMin: 2, prazoMax: 3 }, OPCOES[0]] }) });
+  await endereco(p);
+  await p.locator('#frete-opcoes label').first().waitFor();
+  const rot = (await p.locator('#frete-opcoes label strong').allInnerTexts());
+  confere(rot[0] === 'Loggi' && rot[1] === 'Correios PAC', 'opções: ' + rot.join('|'));
+});
+
 teste('frete: opção sem id é descartada; as válidas continuam', async b => {
   const p = await comEndereco(b, { frete: json(200, { opcoes: [{ nome: 'SemId', empresa: 'X', preco: 10, prazoMin: 1, prazoMax: 2 }, OPCOES[0]] }) });
   await endereco(p);

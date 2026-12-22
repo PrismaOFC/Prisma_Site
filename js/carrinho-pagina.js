@@ -63,6 +63,9 @@
   const copiaOpcao = o => ({ id: o.id, nome: o.nome, empresa: o.empresa, preco: o.preco, prazoMin: o.prazoMin, prazoMax: o.prazoMax, teste: o.teste });
   const copiaEndereco = e => ({ logradouro: e.logradouro, bairro: e.bairro, cidade: e.cidade, uf: e.uf });
 
+  // "Loggi Loggi" → "Loggi": não repete a empresa quando o nome do serviço já começa com ela
+  const nomeEnvio = o => o.nome.toLowerCase().startsWith(o.empresa.toLowerCase()) ? o.nome : `${o.empresa} ${o.nome}`.trim();
+
   function prazoTexto(o) {
     if (o.teste) return `${7 + DIAS_PREPARO} dias úteis (exemplo)`;
     if (o.prazoMin === null || o.prazoMax === null) return 'prazo a confirmar';
@@ -368,7 +371,7 @@
       r.checked = !!frete && frete.opcao.id === o.id;
       r.addEventListener('change', () => { if (r.checked) escolher(o); });
       const txt = el('span', 'frete-op-txt');
-      txt.append(el('strong', '', `${o.empresa} ${o.nome}`.trim()), el('span', 'frete-op-prazo', prazoTexto(o)));
+      txt.append(el('strong', '', nomeEnvio(o)), el('span', 'frete-op-prazo', prazoTexto(o)));
       const l = el('label', 'frete-op');
       l.append(r, txt, el('span', 'frete-op-preco', brl(o.preco)));
       caixa.append(l);
