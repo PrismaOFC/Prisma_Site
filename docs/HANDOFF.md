@@ -494,3 +494,13 @@ Use uma janela anônima e o celular também.
 | Seguro opcional na página de trocas e entregas | **No site** | Item "Seguro do envio (opcional)" em `trocas-e-entregas.html`; data das páginas legais: 22/12/2026. |
 | Conexões com o banco (pool) | Conferido, nada a mudar | O site e as funções só falam com o banco por HTTP (PostgREST/Auth), que já usa um pool próprio; o pooler do Supabase (PgBouncer) está ativo. Nenhum código abre conexão Postgres direta. `max_connections` = 60, 14 em uso na conferência. |
 | Guardado para depois | — | Envio automático pelo Melhor Envio; medidas/pesos reais, parcelas sem juros e senhas vazadas (painel). |
+
+## Acompanhamento do pedido e painel da loja (2026-12-23)
+
+| O quê | Detalhes |
+|---|---|
+| Banco (migração `0013_pedidos_etapas`, **aplicada**) | Colunas `producao_em`, `postado_em`, `transito_em`, `entregue_em` (datas; a etapa atual é a última preenchida) e `rastreio` em `pedidos`. Contas da loja em `private.administradores` (fora da API). Funções `sou_admin`, `admin_pedidos`, `admin_pedido_etapa`: conferem a conta no banco. Teste: `supabase/tests/painel.sql` → `painel: OK`. |
+| Confirmação (`pedido.html`) | Destaque "Pagamento confirmado", prazo e botão "Acompanhar pedido". O carrinho só é esvaziado uma vez e na primeira hora após o pagamento (antes, reabrir a página apagava um carrinho novo). |
+| Meus pedidos (`pedidos.html`, `js/pedidos.js`) | Lista da conta; com `?pedido=<uuid>` mostra a linha do tempo e o rastreio. Link no menu da conta. |
+| Painel (`painel.html`, `js/painel.js`) | Pedidos pagos com nome, endereço, CPF e telefone; etapa e rastreio são marcados à mão. Voltar a etapa limpa as datas seguintes. Quem é da loja vê o link em "Meus pedidos". Dar acesso a outra conta: `insert` em `private.administradores` pelo SQL do Supabase. |
+| Não feito | E-mail de "postado", link direto para a transportadora, etapas automáticas pelo Melhor Envio (as colunas já servem). |

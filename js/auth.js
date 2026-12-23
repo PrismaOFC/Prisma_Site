@@ -36,6 +36,11 @@
     const user = document.createElement('p');
     user.className = 'conta-usuario';
     user.textContent = `@${perfil.usuario}`;
+    const pedidos = document.createElement('a');
+    pedidos.href = 'pedidos.html';
+    pedidos.className = 'conta-pedidos';
+    pedidos.setAttribute('role', 'menuitem');
+    pedidos.textContent = 'Meus pedidos';
     const sair = document.createElement('button');
     sair.type = 'button';
     sair.className = 'conta-sair';
@@ -46,7 +51,7 @@
     excluir.className = 'conta-excluir';
     excluir.setAttribute('role', 'menuitem');
     excluir.textContent = 'Excluir conta';
-    menu.append(ola, user, sair, excluir);
+    menu.append(ola, user, pedidos, sair, excluir);
     area.append(botao, menu);
 
     const alternar = abrir => { menu.hidden = !abrir; botao.setAttribute('aria-expanded', String(abrir)); };

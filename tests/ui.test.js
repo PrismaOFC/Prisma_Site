@@ -668,7 +668,7 @@ teste('csp: todas as páginas têm a política e nada do site é bloqueado', asy
     rotas: { '/auth/v1/user': json(200, s.user) } });
   const violacoes = [];
   p.on('console', m => { if (/Content Security Policy/i.test(m.text())) violacoes.push(m.text()); });
-  for (const u of ['index.html', 'categoria.html?c=setup', 'carrinho.html', 'pagamento.html', 'pedido.html', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
+  for (const u of ['index.html', 'categoria.html?c=setup', 'carrinho.html', 'pagamento.html', 'pedido.html', 'pedidos.html', 'painel.html', 'login.html', 'email-confirmado.html', 'redefinir-senha.html']) {
     await p.goto(`${BASE}/${u}`); await p.waitForTimeout(500);
     const csp = await p.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '');
     confere(/default-src 'self'/.test(csp) && /script-src 'self'/.test(csp) && /object-src 'none'/.test(csp), 'sem CSP em ' + u);
@@ -1416,7 +1416,7 @@ teste('orçamento: frete com preço novo atualiza o resumo, avisa e só segue no
 });
 
 teste('checkout: login com ?volta=carrinho.html volta ao carrinho; volta externa vai ao index.html', async b => {
-  for (const [volta, esperado] of [['carrinho.html', /\/carrinho\.html$/], ['https://mal.com', /index\.html$/], ['//mal.com', /index\.html$/]]) {
+  for (const [volta, esperado] of [['carrinho.html', /\/carrinho\.html$/], ['pedidos.html?pedido=' + UUID_PED, /\/pedidos\.html\?pedido=11111111-/], ['pedidos.html?x=//mal.com', /index\.html$/], ['https://mal.com', /index\.html$/], ['//mal.com', /index\.html$/]]) {
     const s = JSON.parse(sessaoFalsa());
     const p = await novaPagina(b, 'desktop', { perfil: PERFIL, rotas: {
       '/functions/v1/entrar': json(200, { access_token: s.access_token, refresh_token: 'r' }),
@@ -1676,7 +1676,99 @@ teste('pedido: nome de item com HTML aparece como texto', async b => {
 teste('pedido: sem login vai ao login', async b => {
   const p = await novaPagina(b, 'desktop');
   await p.goto(`${BASE}/pedido.html?pedido=${UUID_PED}`);
-  await p.waitForURL(/login\.html\?volta=carrinho\.html$/);
+  await p.waitForURL(u => u.pathname.endsWith('/login.html') && u.searchParams.get('volta') === 'pedido.html?pedido=' + UUID_PED);
+});
+teste('pedido: confirmação traz prazo e botão de acompanhar; só com pago', async b => {
+  const { p } = await abrirPedido(b, [PED_BANCO('pago', { pago_em: new Date().toISOString(), frete: { prazoMin: 2, prazoMax: 3 } })]);
+  await p.locator('#ped-pago:not([hidden])').waitFor();
+  confere(await resumo(p, '#ped-prazo') === 'Prazo estimado do envio: 2 a 3 dias úteis.', await resumo(p, '#ped-prazo'));
+  confere((await p.getAttribute('#ped-acompanhar', 'href')) === 'pedidos.html?pedido=' + UUID_PED, 'link');
+  const { p: q } = await abrirPedido(b, [PED_BANCO('recusado')]);
+  await q.locator('#ped-conteudo:not([hidden])').waitFor();
+  confere(await q.locator('#ped-pago').isHidden(), 'confirmação em pedido recusado');
+});
+teste('pedido: reabrir um pedido pago não apaga o carrinho novo', async b => {
+  const { p: velho, sv: svVelho } = await abrirPedido(b, [PED_BANCO('pago', { pago_em: new Date(Date.now() - 2 * 3600e3).toISOString() })]);
+  await velho.locator('#ped-pago:not([hidden])').waitFor(); await velho.waitForTimeout(500);
+  confere(svVelho.definir.length === 0, 'pedido antigo esvaziou o carrinho');
+  const { p, sv } = await abrirPedido(b, [PED_BANCO('pago', { pago_em: new Date().toISOString() })]);
+  await p.waitForFunction(() => localStorage.getItem('prisma-pedido-concluido'));
+  confere(sv.definir.length === 1, 'não esvaziou na confirmação');
+  sv.itens.push({ produto: VASO, quantidade: 1 });
+  await p.reload();
+  await p.locator('#ped-pago:not([hidden])').waitFor(); await p.waitForTimeout(500);
+  confere(sv.itens.length === 1 && sv.definir.length === 1, 'segunda visita esvaziou o carrinho novo');
+});
+
+// ---------- Meus pedidos, acompanhamento e painel da loja ----------
+const PED_ETAPA = (extra = {}) => ({ id: UUID_PED, status: 'pago', criado: '2026-12-20T12:00:00Z', total_centavos: 22081, frete: { empresa: 'Correios', nome: 'SEDEX' }, rastreio: null,
+  pago_em: '2026-12-20T12:01:00Z', producao_em: null, postado_em: null, transito_em: null, entregue_em: null, ...extra });
+async function abrirLista(b, linhas, { query = '', admin = false, tela = 'desktop' } = {}) {
+  const p = await novaPagina(b, tela, { sessao: sessaoFalsa(), perfil: PERFIL, rotas: { '/rest/v1/pedidos': json(200, linhas), '/rpc/sou_admin': json(200, admin) } });
+  await p.goto(`${BASE}/pedidos.html${query}`);
+  return p;
+}
+teste('meus pedidos: lista com a etapa atual e link; painel só para a loja; vazio avisa', async b => {
+  const outro = '22222222-2222-3333-4444-555555555555';
+  const p = await abrirLista(b, [PED_ETAPA({ producao_em: '2026-12-21T12:00:00Z' }), PED_ETAPA({ id: outro, status: 'expirado', pago_em: null })], { admin: true });
+  await p.locator('a[href="painel.html"]').waitFor();
+  const t = (await p.locator('.ped-item').allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+  confere(t.length === 2 && t[0].includes('Em produção') && t[0].includes('R$ 220,81') && t[1].includes('Prazo de pagamento encerrado'), JSON.stringify(t));
+  confere((await p.locator('.ped-item').first().getAttribute('href')) === 'pedidos.html?pedido=' + UUID_PED, 'link');
+  const q = await abrirLista(b, []);
+  await q.locator('#meus-aviso').filter({ hasText: 'ainda não fez' }).waitFor(); await q.waitForTimeout(300);
+  confere(await q.locator('a[href="painel.html"]').count() === 0, 'painel para cliente');
+});
+teste('acompanhar: linha do tempo marca feitas e atual, mostra rastreio; não pago não tem linha do tempo', async b => {
+  const p = await abrirLista(b, [PED_ETAPA({ producao_em: '2026-12-21T12:00:00Z', postado_em: '2026-12-22T12:00:00Z', rastreio: 'AA123456789BR' })], { query: '?pedido=' + UUID_PED, tela: 'celular' });
+  await p.locator('.ped-etapas').waitFor();
+  confere(await p.locator('.ped-etapas li').count() === 5 && await p.locator('.ped-etapas .feita').count() === 3, 'etapas');
+  confere((await p.locator('[aria-current=step]').innerText()).startsWith('Postado'), 'atual');
+  confere(await resumo(p, '.ped-rastreio') === 'Código de rastreio (Correios): AA123456789BR', await resumo(p, '.ped-rastreio'));
+  confere(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rolagem lateral');
+  const q = await abrirLista(b, [PED_ETAPA({ status: 'reembolsado', postado_em: '2026-12-22T12:00:00Z' })], { query: '?pedido=' + UUID_PED });
+  await q.locator('#meus-conteudo').filter({ hasText: 'Pagamento devolvido' }).waitFor();
+  confere(await q.locator('.ped-etapas').count() === 0, 'linha do tempo em reembolsado');
+  const r = await abrirLista(b, [], { query: '?pedido=' + UUID_PED });
+  await r.locator('#meus-aviso').filter({ hasText: 'não encontrado' }).waitFor();
+});
+teste('meus pedidos e painel: sem login vão ao login e sair da conta tira os dados da tela', async b => {
+  const p = await novaPagina(b, 'desktop');
+  for (const u of ['pedidos.html?pedido=' + UUID_PED, 'painel.html']) {
+    await p.goto(`${BASE}/${u}`);
+    await p.waitForURL(x => x.pathname.endsWith('/login.html') && x.searchParams.get('volta') === u);
+  }
+  const q = await abrirLista(b, [PED_ETAPA()]);
+  await q.locator('.conta-avatar').click();
+  confere((await q.locator('.conta-pedidos').getAttribute('href')) === 'pedidos.html', 'menu sem Meus pedidos');
+  await q.locator('.conta-sair').click();
+  await q.waitForURL(/index\.html$/);
+});
+teste('painel: mostra dados do envio como texto, salva etapa e rastreio, recusa código inválido', async b => {
+  const corpos = [];
+  const ped = { ...PED_ETAPA(), nome: '<img src=x onerror="window.__xss=1">', email: 'c@x.com', cep: '01001000', seguro_centavos: 156, itens: [{ nome: 'Vaso', quantidade: 2 }],
+    entrega: { logradouro: 'Rua A', numero: '10', complemento: '', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP', cpf: '52998224725', telefone: '11987654321', observacoes: '' } };
+  const p = await novaPagina(b, 'celular', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: { '/rpc/admin_pedidos': json(200, [ped]),
+    '/rpc/admin_pedido_etapa': async r => { corpos.push(r.request().postDataJSON()); return { status: 200, contentType: 'application/json', body: JSON.stringify([{ rastreio: 'AA123456789BR' }]) }; } } });
+  await p.goto(`${BASE}/painel.html`);
+  await p.locator('.pnl-form').waitFor();
+  const t = await resumo(p, '.pnl-dados');
+  for (const x of ['2 × Vaso', '<img', 'Rua A, 10', 'CEP 01001-000', '52998224725', '11987654321', 'Correios SEDEX (com seguro)', 'R$ 220,81']) confere(t.includes(x), 'falta ' + x);
+  confere(!(await p.evaluate(() => window.__xss)) && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'html ou rolagem lateral');
+  await p.getByLabel('Etapa').selectOption('postado');
+  await p.getByLabel('Código de rastreio').fill('a b'); await p.click('.pnl-form button');
+  await p.locator('.toast').filter({ hasText: 'inválido' }).waitFor();
+  confere(corpos.length === 0, 'enviou código inválido');
+  await p.getByLabel('Código de rastreio').fill('aa123456789br'); await p.click('.pnl-form button');
+  await p.locator('.toast').filter({ hasText: 'Postado' }).waitFor();
+  confere(JSON.stringify(corpos[0]) === JSON.stringify({ p_pedido: UUID_PED, p_etapa: 'postado', p_rastreio: 'aa123456789br' }), JSON.stringify(corpos[0]));
+  confere(await p.getByLabel('Código de rastreio').inputValue() === 'AA123456789BR', 'código salvo');
+});
+teste('painel: conta que não é da loja vê só o aviso', async b => {
+  const p = await novaPagina(b, 'desktop', { sessao: sessaoFalsa(), perfil: PERFIL, rotas: { '/rpc/admin_pedidos': json(403, { code: '42501', message: 'Acesso restrito' }) } });
+  await p.goto(`${BASE}/painel.html`);
+  await p.locator('#pnl-aviso').filter({ hasText: 'só para a loja' }).waitFor();
+  confere(await p.locator('.pnl-form').count() === 0, 'mostrou pedidos');
 });
 
 teste('pagamento: sem login vai ao login com volta=carrinho.html', async b => {
@@ -2473,7 +2565,7 @@ teste('lgpd: loja.js expõe os dados fixos da loja', async b => {
   confere(L.cnpj === '70.627.395/0001-32', 'cnpj');
   confere(JSON.stringify(L.endereco) === JSON.stringify({ logradouro: 'Rua I', numero: '99', complemento: 'Sala 01 — 1º andar', bairro: 'Jardim Vitória Régia (Zona Norte)', cidade: 'São Paulo', uf: 'SP', cep: '02859-210' }), 'endereço');
   confere(L.whatsapp.numero === '5511967429055' && L.whatsapp.exibicao === '(11) 96742-9055', 'whatsapp');
-  confere(L.prazoEntregaExemplo === '7 dias úteis' && L.arrependimentoDias === 7 && L.atualizadoEm === '2026-12-22', 'prazo/arrependimento/data');
+  confere(L.prazoEntregaExemplo === '7 dias úteis' && L.arrependimentoDias === 7 && L.atualizadoEm === '2026-12-23', 'prazo/arrependimento/data');
   confere(typeof L.email === 'string', 'campo email');
 });
 
@@ -2714,7 +2806,7 @@ teste('lgpd: privacidade.html tem as seções, âncoras e fatos verificados no c
     confere(await p.locator('main h2#' + id).count() === 1, 'falta a seção #' + id);
   const t = (await p.locator('main').innerText()).replace(/\s+/g, ' ');
   for (const trecho of ['Lei 13.709/2018', '70.627.395/0001-32', '02859-210', '(11) 96742-9055', 'sb-', '-auth-token', 'prisma-carrinho', 'prisma-aviso-cookies', 'prisma-frete', 'prisma-pedido-',
-    'Turnstile', 'Supabase', 'Google Fonts', 'ViaCEP', 'Melhor Envio', 'WhatsApp', 'art. 18', 'AES-256', 'Excluir conta', 'publicidade', '22/12/2026', 'CPF', 'telefone', 'pagamento confirmado'])
+    'Turnstile', 'Supabase', 'Google Fonts', 'ViaCEP', 'Melhor Envio', 'WhatsApp', 'art. 18', 'AES-256', 'Excluir conta', 'publicidade', '23/12/2026', 'CPF', 'telefone', 'pagamento confirmado'])
     confere(t.includes(trecho), `privacidade sem "${trecho}"`);
   // âncora #cookies leva à seção
   await p.goto(`${BASE}/privacidade.html#cookies`);

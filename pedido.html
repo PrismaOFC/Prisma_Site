@@ -8,7 +8,7 @@
     css/style.css     — visual (o mesmo da página inicial)
     js/catalogo.js    — catálogo de categorias e produtos
     js/carrinho.js    — carrinho (ícone no cabeçalho)
-    js/pedido.js      — lê o pedido da conta, mostra o status e esvazia o carrinho se pago
+    js/pedido.js      — lê o pedido da conta, mostra o status e, no pagamento, esvazia o carrinho uma vez
     js/main.js        — cabeçalho ao rolar, ano no rodapé, animação de entrada
 -->
 <html lang="pt-BR">
@@ -81,6 +81,11 @@
 
       <div class="ped-conteudo" id="ped-conteudo" hidden>
         <p class="pag-aviso" id="ped-status" role="status"></p>
+        <div class="ped-pago" id="ped-pago" hidden>
+          <p id="ped-prazo" hidden></p>
+          <p>O resumo também vai para o e-mail da sua conta.</p>
+          <a class="btn btn-primary" id="ped-acompanhar" href="pedidos.html">Acompanhar pedido</a>
+        </div>
         <section class="carrinho-resumo pag-card" aria-label="Resumo do pedido">
           <h2>Pedido <span class="pag-codigo" id="ped-codigo"></span></h2>
           <ul class="pag-itens" id="ped-itens"></ul>

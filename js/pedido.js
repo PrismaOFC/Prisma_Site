@@ -4,7 +4,8 @@
    da CONTA (tabela pedidos; a regra do banco só deixa ver os próprios) e mostra o status que
    o webhook gravou. Nada do que vem na URL além do uuid conta. Enquanto está "aguardando"
    (Pix ainda não pago, webhook a caminho) consulta de novo a cada poucos segundos.
-   Só quando o status é "pago" o carrinho é esvaziado e os dados temporários do pedido somem.
+   Só quando o status é "pago" o carrinho é esvaziado (uma vez, logo após o pagamento) e os dados temporários
+   do pedido somem. As etapas do envio ficam em pedidos.html?pedido=<uuid>.
    Todo texto entra por textContent. Precisa ser carregado ANTES de main.js.
    ===================================================================== */
 (function () {
@@ -54,35 +55,44 @@
     $('ped-desconto').hidden = p.desconto_centavos === 0;
     $('ped-desconto').lastElementChild.textContent = '− ' + brlC(p.desconto_centavos);
     $('ped-total').lastElementChild.textContent = brlC(p.total_centavos);
+    const pago = p.status === 'pago', f = p.frete || {};
+    $('ped-status').classList.toggle('ped-ok', pago);
+    $('ped-pago').hidden = !pago;
+    $('ped-acompanhar').href = 'pedidos.html?pedido=' + p.id;
+    $('ped-prazo').hidden = !(inteiro(f.prazoMin, 1) && inteiro(f.prazoMax, 1));
+    $('ped-prazo').textContent = `Prazo estimado do envio: ${f.prazoMin === f.prazoMax ? '' : f.prazoMin + ' a '}${f.prazoMax} ${f.prazoMax === 1 ? 'dia útil' : 'dias úteis'}.`;
     mostrar('ok');
   }
 
   async function ler(id) {
     const { data, error } = await window.sb.from('pedidos')
-      .select('id,status,itens,subtotal_centavos,frete_centavos,seguro_centavos,desconto_centavos,total_centavos').eq('id', id).maybeSingle();
+      .select('id,status,pago_em,frete,itens,subtotal_centavos,frete_centavos,seguro_centavos,desconto_centavos,total_centavos').eq('id', id).maybeSingle();
     return error ? undefined : data;   // undefined = falha de rede/servidor; null = não existe (ou não é desta conta)
   }
 
   // Pedido pago: esvazia o carrinho e apaga os dados temporários (frete e resumo guardados na aba).
-  async function concluir() {
+  // Uma vez por pedido e só na primeira hora: reabrir a página depois não pode apagar um carrinho novo.
+  async function concluir(p) {
+    const marca = 'prisma-pedido-concluido';
+    if (Date.now() - Date.parse(p.pago_em) > 3600e3 || localStorage.getItem(marca) === p.id) return;
     try {
       Object.keys(sessionStorage).filter(k => k === 'prisma-frete' || k.startsWith('prisma-pedido-')).forEach(k => sessionStorage.removeItem(k));
     } catch { /* sem armazenamento */ }
-    await window.PRISMA_CARRINHO.limpar();
+    if (await window.PRISMA_CARRINHO.limpar()) localStorage.setItem(marca, p.id);
   }
 
   async function iniciar() {
     let sessao = null;
     try { const { data } = await window.sb.auth.getSession(); sessao = data && data.session; } catch { /* trata como sem login */ }
-    if (!sessao) { location.assign('login.html?volta=carrinho.html'); return; }
     const id = new URLSearchParams(location.search).get('pedido') || '';
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) { mostrar('nao'); return; }
+    if (!sessao) { location.assign('login.html?volta=' + encodeURIComponent('pedido.html?pedido=' + id)); return; }
     for (let n = 0; n < TENTATIVAS; n++) {
       const p = await ler(id);
       if (p === null || (p && !valido(p))) { mostrar('nao'); return; }
       if (p) {
         desenhar(p);
-        if (p.status === 'pago') { await concluir(); return; }
+        if (p.status === 'pago') { await concluir(p); return; }
         if (p.status !== 'aguardando') return;
       } else if (n === 0) { mostrar('nao'); $('ped-nao-encontrado').firstElementChild.textContent = 'Não foi possível carregar o pedido agora. Recarregue a página.'; }
       await new Promise(r => setTimeout(r, INTERVALO));
