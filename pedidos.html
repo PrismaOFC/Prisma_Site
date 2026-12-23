@@ -1,0 +1,99 @@
+<!doctype html>
+<!--
+  PRISMA — Meus pedidos e acompanhamento (pedidos.html)
+  Sem código na URL: lista os pedidos da conta. Com ?pedido=<uuid>: a linha do tempo daquele pedido
+  (pago, em produção, postado, em trânsito, entregue). Tudo vem do BANCO; as etapas são marcadas pela loja em painel.html.
+  Arquivos ligados: css/style.css, js/etapas.js (nomes das etapas), js/pedidos.js, js/main.js
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Página já é escura: avisa o navegador/extensões para NÃO aplicar modo escuro forçado (que acinzenta textos e linhas coloridas) -->
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://tulvfysmknfffsivxhty.supabase.co wss://tulvfysmknfffsivxhty.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>PRISMA — Meus pedidos</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="assets/simbolo.png">
+
+<!-- Fontes da marca (Google Fonts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Montserrat:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- Estilo no <head>: página já aparece estilizada -->
+<link rel="stylesheet" href="css/style.css">
+
+<!-- Scripts com "defer" rodam na ordem em que aparecem; pedidos.js vem antes de main.js
+     para a animação de entrada pegar os elementos criados por ele. -->
+<script src="js/vendor/supabase.js" defer></script>
+<script src="js/config.js" defer></script>
+<script src="js/supabase.js" defer></script>
+<script src="js/toast.js" defer></script>
+<script src="js/auth.js" defer></script>
+<script src="js/catalogo.js" defer></script>
+<script src="js/carrinho.js" defer></script>
+<script src="js/etapas.js" defer></script>
+<script src="js/pedidos.js" defer></script>
+<script src="js/loja.js" defer></script>
+<script src="js/lgpd.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body>
+
+<!-- CABEÇALHO: igual ao da categoria.html.
+     O href de "Fale conosco" (id="wa-nav") é definido por js/pedidos.js. -->
+<header id="top">
+  <nav class="wrap nav" aria-label="Principal">
+    <a href="index.html" class="logo" aria-label="PRISMA — início"><img src="assets/logo.png" alt="PRISMA"></a>
+    <ul id="menu">
+      <li><a href="index.html#categorias">Categorias</a></li>
+      <li><a href="index.html#produtos">Produtos</a></li>
+      <li><a href="index.html#personalize">Personalize</a></li>
+      <li><a href="index.html#contato">Contato</a></li>
+    </ul>
+    <div class="nav-acoes">
+      <div class="conta" id="conta"><a href="login.html" class="conta-entrar"><span>Entrar</span></a></div>
+      <a id="wa-nav" href="#" target="_blank" rel="noopener" class="btn btn-primary">Fale conosco</a>
+    </div>
+    <button type="button" class="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
+  </nav>
+</header>
+
+<main>
+  <section class="carrinho-pagina pagamento-pagina">
+    <div class="wrap">
+      <h1 class="carrinho-titulo" id="meus-titulo">Meus pedidos</h1>
+      <p class="carrinho-carregando" id="meus-carregando" role="status">Carregando…</p>
+      <div class="carrinho-aviso" id="meus-aviso" hidden>
+        <p></p>
+        <a class="btn btn-primary" href="index.html#produtos">Ver produtos</a>
+      </div>
+      <div class="ped-conteudo" id="meus-conteudo" hidden></div>
+    </div>
+  </section>
+</main>
+
+<!-- RODAPÉ: igual ao da página inicial (ano preenchido por js/main.js) -->
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <img src="assets/logo.png" alt="PRISMA">
+        <div class="slogan">Tecnologia que ganha forma.</div>
+      </div>
+      <ul>
+        <li><a href="index.html#categorias">Categorias</a></li>
+        <li><a href="index.html#produtos">Produtos</a></li>
+        <li><a href="index.html#personalize">Personalize</a></li>
+        <li><a href="index.html#contato">Contato</a></li>
+      </ul>
+    </div>
+    <p class="copy">© <span id="ano"></span> PRISMA. Todos os direitos reservados.</p>
+  </div>
+</footer>
+
+</body>
+</html>

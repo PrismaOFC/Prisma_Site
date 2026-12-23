@@ -304,6 +304,8 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .conta-menu[hidden]{display:none}
 .conta-ola{font-weight:700;overflow-wrap:anywhere}
 .conta-usuario{color:var(--muted);font-size:.85rem;margin-bottom:.8rem;overflow-wrap:anywhere}
+.conta-pedidos{display:block;margin-bottom:.5rem;padding:.65rem;border-radius:10px;border:1px solid var(--line);text-align:center;font-weight:600;transition:background .2s}
+.conta-pedidos:hover{background:rgba(242,242,242,.06)}
 .conta-sair{width:100%;padding:.65rem;border-radius:10px;border:1px solid var(--line);background:none;color:var(--branco);font:inherit;font-weight:600;cursor:pointer;transition:background .2s}
 .conta-sair:hover{background:rgba(242,242,242,.06)}
 @media (max-width:560px){
@@ -662,4 +664,33 @@ footer{border-top:1px solid var(--line);padding:3rem 0 2rem;color:var(--muted);f
 .pag-nota{font-size:.8rem;color:var(--muted);margin:0 0 1.2rem}
 .ped-conteudo{display:grid;gap:1.4rem;max-width:640px}
 .ped-conteudo[hidden]{display:none}
+.ped-ok{padding:1.6rem;text-align:center;font-size:1.35rem;border-color:#2fd07f;background:rgba(47,208,127,.1)}
+.ped-ok::before{content:"✓" / "";display:grid;place-items:center;width:3.2rem;height:3.2rem;margin:0 auto .8rem;border-radius:50%;background:#2fd07f;color:var(--preto);font-size:1.7rem}
+.ped-pago{display:grid;gap:.6rem;justify-items:center;text-align:center;color:#c9cad3}
+.ped-pago[hidden],.ped-pago p[hidden]{display:none}
+.ped-pago .btn{margin-top:.4rem}
+/* Meus pedidos, linha do tempo e painel da loja */
+.ped-item{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.4rem 1rem;padding:1.2rem 1.4rem;border-radius:14px;background:var(--card);border:1px solid var(--line);transition:border-color .2s}
+.ped-item:hover{border-color:var(--violeta)}
+.ped-item small{display:block;color:var(--muted)}
+.ped-etapas{list-style:none}
+.ped-etapas li{position:relative;padding:0 0 1.5rem 2.2rem;color:var(--muted)}
+.ped-etapas li:last-child{padding-bottom:0}
+.ped-etapas li::before{content:"";position:absolute;left:0;top:.25rem;width:1.05rem;height:1.05rem;border-radius:50%;border:2px solid #4a4d5c;background:var(--card);z-index:1}
+.ped-etapas li:not(:last-child)::after{content:"";position:absolute;left:calc(.525rem - 1px);top:.6rem;bottom:-.4rem;width:2px;background:#4a4d5c}
+.ped-etapas .feita{color:var(--branco)}
+.ped-etapas .feita::before{border-color:#2fd07f;background:#2fd07f}
+.ped-etapas .atual{font-weight:700}
+.ped-etapas .atual::before{box-shadow:0 0 0 4px rgba(47,208,127,.25)}
+.ped-etapas small{display:block;font-weight:400;color:var(--muted)}
+.ped-rastreio{margin-top:1.3rem;color:#c9cad3;overflow-wrap:anywhere}
+.ped-rastreio strong{color:var(--branco);user-select:all}
+.pnl-dados{margin:.8rem 0 1.1rem;color:#c9cad3;line-height:1.7;overflow-wrap:anywhere;white-space:pre-line}
+.pnl-form{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;align-items:end}
+.pnl-link{margin-bottom:1.4rem}
+.pnl-form .btn{grid-column:1 / -1;border:0;justify-content:center;cursor:pointer}
+.pnl-form .btn:disabled{opacity:.45;cursor:not-allowed}
+.pnl-form :is(select,input){width:100%;min-width:0;padding:.7rem .9rem;border-radius:10px;border:1px solid var(--line);background:#14161e;color:var(--branco);font:inherit}
+.pnl-form .res-campo{margin:0;min-width:0}
+@media (max-width:560px){.pnl-form{grid-template-columns:1fr}}
 #pag-pagar{width:100%;cursor:pointer}
